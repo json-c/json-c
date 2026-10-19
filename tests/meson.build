@@ -8,13 +8,16 @@ test_lib = static_library(
   install: false,
 )
 
+fs = import('fs')
+
 test_deps = declare_dependency(
   include_directories: '..',
   link_with: test_lib,
 )
 
-# List of test sources and expected output files
+# List of test sources, expected output files, and extra dependencies (if any)
 test_cases = [
+  ['shellcheck.test'],
   ['test1', 'test1.expected'],
   ['test2', 'test2.expected'],
   ['test4', 'test4.expected'],
@@ -47,13 +50,15 @@ test_cases = [
 
 cloexec_threads = dependency('threads', required: false)
 if host_machine.system() != 'windows' and cloexec_threads.found()
-  test_cases += [['test_util_file_cloexec', 'test_util_file_cloexec.expected']]
+  test_cases += [['test_util_file_cloexec', 'test_util_file_cloexec.expected', [cloexec_threads]]]
 endif
 
 # Copy expected files and test data
 expected_files = []
 foreach t : test_cases
-  expected_files += t[1]
+  if t.length() > 1
+    expected_files += t[1]
+  endif
 endforeach
 
 foreach f : expected_files + ['valid.json', 'valid_nested.json', 'json_patch_spec_tests.json', 'json_patch_tests.json']
@@ -71,19 +76,29 @@ message('Test data directory: ' + testdir)
 
 foreach t : test_cases
   name = t[0]
-  expected = t[1]
-  case_deps = [test_deps]
-  if name == 'test_util_file_cloexec'
-    case_deps += [cloexec_threads]
+  env_expected = []
+  if t.length() > 1
+    expected = t[1]
+    # XXX does this do anything?
+    env_expected = ['EXPECTED_FILE=' + meson.current_build_dir() / expected]
   endif
-  exe = executable(name, name + '.c',
-    dependencies: case_deps,
-    build_by_default: false
-  )
+  case_deps = [test_deps]
+  if t.length() > 2
+    # Append any test-case specific dependencies
+    case_deps += t[2]
+  endif
+  if fs.exists(name + '.c')
+    exe = executable(name, name + '.c',
+      dependencies: case_deps,
+      build_by_default: false
+    )
+  else
+    exe = find_program(name)
+  endif
 
   test(name, exe,
     args: special_args.get(name, []),
-    env: ['EXPECTED_FILE=' + meson.current_build_dir() / expected],
+    env: env_expected,
     workdir: testdir
   )
 endforeach
