@@ -54,7 +54,9 @@ if (UNIX)
     endif()
 endif()
 
-set(NOBUILD_TEST_NAMES "")
+set(NOBUILD_TEST_NAMES 
+    shellcheck
+   )
 if (UNIX)
   find_program(JSON_C_BASH_EXECUTABLE bash)
   if (JSON_C_BASH_EXECUTABLE)
