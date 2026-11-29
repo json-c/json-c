@@ -1,5 +1,9 @@
 #!/bin/sh
 
+# test_tokener_oom doesn't work well with valgrind
+# disable it unless explicitly asked for
+USE_VALGRIND=${USE_VALGRIND-0}
+
 # Common definitions
 if test -z "$srcdir"; then
     srcdir="${0%/*}"
