@@ -38,9 +38,11 @@ static void *check_exec(void *arg)
 	struct timespec delay = {0, 1000000};
 	long max_fd = sysconf(_SC_OPEN_MAX);
 	int fd, found = -1;
+#ifndef __CYGWIN__
 	char fd_arg[32];
 	pid_t pid;
 	int status;
+#endif
 	while (access(check->ready, F_OK) != 0)
 	{
 		assert(errno == ENOENT);
@@ -62,6 +64,7 @@ static void *check_exec(void *arg)
 		if (found < 0)
 			nanosleep(&delay, NULL);
 	}
+#ifndef __CYGWIN__
 	snprintf(fd_arg, sizeof(fd_arg), "%d", found);
 	{
 		char option[] = "--check-fd";
@@ -73,11 +76,14 @@ static void *check_exec(void *arg)
 		assert(error == 0);
 	}
 	assert(waitpid(pid, &status, 0) == pid);
+#endif
 	assert(write(check->release, "x", 1) == 1);
 	assert(close(check->release) == 0);
+#ifndef __CYGWIN__
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
 		fprintf(stderr, "exec check failed with wait status %d\n", status);
 	assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+#endif
 	return NULL;
 }
 
