@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -64,6 +65,11 @@ static void test_printbuf_memset_length(void)
 	// This should extend it by one.
 	printbuf_memset(pb, 0, 'x', printbuf_length(pb) + 1);
 	printf("Buffer length: %d\n", printbuf_length(pb));
+
+	// Reject offset + len == INT_MAX so size_needed + 1 cannot overflow.
+	errno = 0;
+	assert(printbuf_memset(pb, INT_MAX, 'x', 0) == -1);
+	assert(errno == EFBIG);
 
 	printbuf_free(pb);
 	printf("%s: end test\n", __func__);
