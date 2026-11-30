@@ -485,6 +485,16 @@
       "patch": [{"op": "move", "from": "/foo", "path": "/foo"}],
       "expected": {"foo": 1} },
 
+    { "comment": "Move to same nonexistent location must fail",
+      "doc": {"foo": 1},
+      "patch": [{"op": "move", "from": "/bar", "path": "/bar"}],
+      "error": "moving a nonexistent location onto itself must fail" },
+
+    { "comment": "Move to same invalid pointer must fail",
+      "doc": {"foo": 1},
+      "patch": [{"op": "move", "from": "foo", "path": "foo"}],
+      "error": "moving an invalid pointer onto itself must fail" },
+
     { "comment": "Move between sibling keys sharing a name prefix is not a parent/child move",
       "doc": {"aa": 1, "aab": 2},
       "patch": [{"op": "move", "from": "/aa", "path": "/aab"}],
