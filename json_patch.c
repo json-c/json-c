@@ -262,6 +262,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	struct json_object *value;
 	const char *from_s;
 	size_t from_s_len;
+	size_t path_len;
 	int add = 1;
 	int rc;
 
@@ -277,6 +278,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	}
 
 	from_s_len = strlen(from_s);
+	path_len = strlen(path);
 	/**
 	 * "from" is only a proper prefix of "path" when "path" is longer and
 	 * the shared run of characters ends on a reference-token boundary in
@@ -291,8 +293,8 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	 * one of its children, or onto itself (which inserts a duplicate when
 	 * "path" is an array index), is allowed.
 	 */
-	if (move && strncmp(from_s, path, from_s_len) == 0 &&
-	    path[from_s_len] != '\0' && (from_s_len == 0 || path[from_s_len] == '/')) {
+	if (move && path_len > from_s_len && strncmp(from_s, path, from_s_len) == 0 &&
+	    (from_s_len == 0 || path[from_s_len] == '/')) {
 		/**
 		 * Trying to move a parent under a child is not allowed as per
 		 * RFC 6902 section 4.4:
