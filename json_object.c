@@ -1315,6 +1315,7 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 
 		if (size < (int)sizeof(buf) - 2 && looks_numeric && !p && /* Has no decimal point */
 		    strchr(buf, 'e') == NULL && /* Not scientific notation */
+		    strchr(buf, 'E') == NULL &&
 		    format_drops_decimals)
 		{
 			// Ensure it looks like a float, even if snprintf didn't,
