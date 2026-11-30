@@ -130,7 +130,7 @@ int printbuf_memset(struct printbuf *pb, int offset, int charvalue, int len)
 	if (offset == -1)
 		offset = pb->bpos;
 	/* Prevent signed integer overflows with large buffers. */
-	if (len < 0 || offset < -1 || len > INT_MAX - offset)
+	if (len < 0 || offset < -1 || len > INT_MAX - offset - 1)
 	{
 		errno = EFBIG;
 		return -1;
