@@ -97,6 +97,14 @@ int main(int argc, char **argv)
 		printf("ERROR: json_c_set_serialization_double_format() failed");
 	printf("obj(12.0).to_string(%%.1g)=%s\n", json_object_to_json_string(obj));
 
+	if (json_c_set_serialization_double_format("%.0G", JSON_C_OPTION_GLOBAL) < 0)
+		printf("ERROR: json_c_set_serialization_double_format() failed");
+	printf("obj(12.0).to_string(%%.0G)=%s\n", json_object_to_json_string(obj));
+
+	if (json_c_set_serialization_double_format("%.0E", JSON_C_OPTION_GLOBAL) < 0)
+		printf("ERROR: json_c_set_serialization_double_format() failed");
+	printf("obj(12.0).to_string(%%.0E)=%s\n", json_object_to_json_string(obj));
+
 	// Reset to default to free memory
 	if (json_c_set_serialization_double_format(NULL, JSON_C_OPTION_GLOBAL) < 0)
 		printf("ERROR: json_c_set_serialization_double_format() failed");
