@@ -34,6 +34,7 @@ set(ALL_TEST_NAMES
     test_printbuf
     test_set_serializer
     test_set_value
+    test_self_alias
     test_strerror
     test_util_file
     test_visit

@@ -156,6 +156,8 @@ int array_list_put_idx(struct array_list *arr, size_t idx, void *data)
 		return -1;
 	if (array_list_expand_internal(arr, idx + 1))
 		return -1;
+	if (idx < arr->length && arr->array[idx] == data)
+		return 0; /* re-inserting the same element is a no-op */
 	if (idx < arr->length && arr->array[idx])
 		arr->free_fn(arr->array[idx]);
 	arr->array[idx] = data;
