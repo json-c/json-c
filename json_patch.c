@@ -276,7 +276,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	int rc;
 
 	if (!json_object_object_get_ex(patch_elem, "from", &jfrom)) {
-		_set_err(EINVAL, "Patch does not contain a 'from' field");
+		_set_err(EINVAL, "Patch object does not contain a 'from' field");
 		return -1;
 	}
 

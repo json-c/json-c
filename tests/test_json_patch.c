@@ -4,9 +4,11 @@
 #include "strerror_override.h"
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "config.h"
 #include "json.h"
@@ -21,7 +23,7 @@
 #define STR_OR_NULL(s) ((s) ? (s) : "(null)")
 
 
-void test_json_patch_op(struct json_object *jo)
+int test_json_patch_op(struct json_object *jo)
 {
 	const char *comment = json_object_get_string(json_object_object_get(jo, "comment"));
 	struct json_object *doc = json_object_object_get(jo, "doc");
@@ -31,7 +33,7 @@ void test_json_patch_op(struct json_object *jo)
 	struct json_object *error = json_object_object_get(jo, "error");
 	const char *error_s = json_object_get_string(error);
 	struct json_object *res = NULL;
-	int ret;
+	int test_result = 0;
 
 	printf("Testing '%s', doc '%s' patch '%s' : ",
                 STR_OR_NULL(comment ? comment : error_s),
@@ -39,61 +41,78 @@ void test_json_patch_op(struct json_object *jo)
 		json_object_get_string(patch));
 	if (!error && !have_expected) {
 		printf("BAD TEST - no expected or error conditions in test: %s\n", json_object_to_json_string(jo));
-		assert(0);
+		return 1;
 	}
 	fflush(stdout);
 	struct json_patch_error jperr;
 	if (error) {
 		assert(-1 == json_patch_apply(doc, patch, &res, &jperr));
 		assert(jperr.errno_code != 0);
-		printf("OK\n");
-		printf(" => json_patch_apply failed as expected: %s at patch idx %zu: %s\n",
-			strerror(jperr.errno_code), jperr.patch_failure_idx, jperr.errmsg);
-		json_object_put(res);
+		if (error_s == NULL || strcmp(jperr.errmsg, error_s) != 0) {
+			printf("FAIL: wrong error [%s] but expected [%s]\n", jperr.errmsg, error_s);
+			json_object_put(res);
+			test_result = 1;
+		}
+		else
+		{
+			printf("OK\n");
+			printf(" => json_patch_apply failed as expected: %s at patch idx %zu: %s\n",
+				strerror(jperr.errno_code), jperr.patch_failure_idx, jperr.errmsg);
+		}
 	} else {
+		int ret;
 		ret = json_patch_apply(doc, patch, &res, &jperr);
 		if (ret) {
-			fprintf(stderr, "json_patch_apply() returned '%d'\n", ret);
+			fprintf(stderr, "FAIL: json_patch_apply() returned '%d'\n", ret);
 			fprintf(stderr, "Expected: %s\n", json_object_get_string(expected));
 			fprintf(stderr, "Got: %s\n", res ? json_object_get_string(res) : "(null)");
 			fprintf(stderr, "json_patch_apply failed: %s at patch idx %zu: %s\n",
 				strerror(jperr.errno_code), jperr.patch_failure_idx, jperr.errmsg);
-			fflush(stderr);
-			assert(0);
+			test_result = 1;
+		} else {
+			// Note: res might be NULL if the whole document was removed
+			assert(jperr.errno_code == 0);
+			ret = json_object_equal(expected, res);
+			if (ret == 0) {
+				fprintf(stderr, "FAIL: json_object_equal() returned '%d'\n", ret);
+				fprintf(stderr, "Expected: %s\n", json_object_get_string(expected));
+				fprintf(stderr, "Got: %s\n", json_object_get_string(res));
+				test_result = 1;
+			}
+			else {
+				printf("OK\n");
+			}
 		}
-		// Note: res might be NULL if the whole document was removed
-		assert(jperr.errno_code == 0);
-		ret = json_object_equal(expected, res);
-		if (ret == 0) {
-			fprintf(stderr, "json_object_equal() returned '%d'\n", ret);
-			fprintf(stderr, "Expected: %s\n", json_object_get_string(expected));
-			fprintf(stderr, "Got: %s\n", json_object_get_string(res));
-			fflush(stderr);
-			assert(0);
-		}
-		json_object_put(res);
-		res = NULL;
-		printf("OK\n");
 	}
-
+	json_object_put(res);
+	return test_result;
 }
 
 void test_json_patch_using_file(const char *testdir, const char *filename)
 {
 	char full_filename[PATH_MAX];
-	(void)snprintf(full_filename, sizeof(full_filename), "%s/%s", testdir, filename);
+	if (testdir)
+		(void)snprintf(full_filename, sizeof(full_filename), "%s/%s", testdir, filename);
+	else
+		(void)snprintf(full_filename, sizeof(full_filename), "%s", filename);
 	size_t ii;
 
 	printf("Testing using file %s\n", filename);
 	json_object *jo = json_object_from_file(full_filename);
 	if (!jo) {
-		fprintf(stderr, "FAIL: unable to open %s: %s\n", full_filename, strerror(errno));
-		exit(EXIT_FAILURE);
+		fprintf(stderr, "FAIL: unable to open and parse %s: %s\n", full_filename, strerror(errno));
+		fprintf(stderr, "json_util_get_last_err()=%s\n", json_util_get_last_err());
+		return 1;
 	}
 
 	for (ii = 0; ii < json_object_array_length(jo); ii++) {
 		struct json_object *jo1 = json_object_array_get_idx(jo, ii);
-		test_json_patch_op(jo1);
+		if (test_json_patch_op(jo1) != 0)
+		{
+			fflush(stdout);
+			fflush(stderr);
+			assert(0);
+		}
 	}
 
 	json_object_put(jo);
@@ -105,8 +124,11 @@ int main(int argc, char **argv)
 	if (argc < 2)
 	{
 		fprintf(stderr,
-			"Usage: %s <testdir>\n"
-			"  <testdir> is the location of input files\n",
+			"Usage: %s <testdir>|<testfile>\n"
+			"  <testdir>  - the location of input files:\n"
+                        "     json_patch_spec_tests.json\n"
+                        "     json_patch_tests.json\n"
+                        "  <testfile> - a specific input file to use\n",
 			argv[0]);
 		return EXIT_FAILURE;
 	}
@@ -126,7 +148,21 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 
-	test_json_patch_using_file(testdir, "json_patch_spec_tests.json");
-	test_json_patch_using_file(testdir, "json_patch_tests.json");
-	return 0;
+	struct stat st;
+	if (stat(testdir, &st) < 0)
+	{
+		printf("FAIL: unable to stat %s: %s\n", testdir, strerror(errno));
+		return EXIT_FAILURE;
+	}
+	if ((st.st_mode & S_IFMT) == S_IFDIR)
+	{
+		exitcode = exitcode | test_json_patch_using_file(testdir, "json_patch_spec_tests.json");
+		exitcode = exitcode | test_json_patch_using_file(testdir, "json_patch_tests.json");
+	}
+	else
+	{
+		const char *testfile = testdir;
+		exitcode = exitcode | test_json_patch_using_file(NULL, testfile);
+	}
+	return exitcode;
 }
