@@ -38,6 +38,8 @@ https://milianw.de/blog/heaptrack-a-heap-memory-profiler-for-linux.html
 
 ```
 yum install libdwarf-devel elfutils boost-devel libunwind-devel
+# openSUSE
+zypper install libdwarf-devel elfutils boost-devel libunwind-devel
 
 git clone git://anongit.kde.org/heaptrack
 cd heaptrack
