@@ -133,6 +133,11 @@ Testing 'Test the whole document, no match', doc '{ "foo": 1 }' patch '[ { "op":
 Testing 'Empty-string element', doc '{ "": 1 }' patch '[ { "op": "test", "path": "\/", "value": 1 } ]' : OK
 Testing '(null)', doc '{ "foo": [ "bar", "baz" ], "": 0, "a\/b": 1, "c%d": 2, "e^f": 3, "g|h": 4, "i\\j": 5, "k\"l": 6, " ": 7, "m~n": 8 }' patch '[ { "op": "test", "path": "\/foo", "value": [ "bar", "baz" ] }, { "op": "test", "path": "\/foo\/0", "value": "bar" }, { "op": "test", "path": "\/", "value": 0 }, { "op": "test", "path": "\/a~1b", "value": 1 }, { "op": "test", "path": "\/c%d", "value": 2 }, { "op": "test", "path": "\/e^f", "value": 3 }, { "op": "test", "path": "\/g|h", "value": 4 }, { "op": "test", "path": "\/i\\j", "value": 5 }, { "op": "test", "path": "\/k\"l", "value": 6 }, { "op": "test", "path": "\/ ", "value": 7 }, { "op": "test", "path": "\/m~0n", "value": 8 } ]' : OK
 Testing 'Move to same location has no effect', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "\/foo", "path": "\/foo" } ]' : OK
+Testing 'Move root to same location has no effect', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "", "path": "" } ]' : OK
+Testing 'Move empty key to same location has no effect', doc '{ "foo": 1, "": "weird" }' patch '[ { "op": "move", "from": "\/", "path": "\/" } ]' : OK
+Testing 'Move nonexistent empty key to same location must fail', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "\/", "path": "\/" } ]' : OK
+ => json_patch_apply failed as expected: ERRNO=ENOENT at patch idx 0: Did not find element referenced by from field
+Testing 'Move to same empty location has no effect', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "", "path": "" } ]' : OK
 Testing 'Move to same nonexistent location must fail', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "\/bar", "path": "\/bar" } ]' : OK
  => json_patch_apply failed as expected: ERRNO=ENOENT at patch idx 0: Did not find element referenced by from field
 Testing 'Move to same invalid pointer must fail', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "foo", "path": "foo" } ]' : OK
@@ -146,6 +151,8 @@ Testing 'Copying the root to a path without a leading '/' must fail', doc '{ "a"
 Testing 'Copying a location into one of its children is allowed (only move forbids it)', doc '{ "a": { "b": 1 } }' patch '[ { "op": "copy", "from": "\/a", "path": "\/a\/c" } ]' : OK
 Testing 'Copying an array element onto its own index inserts a duplicate', doc '{ "foo": [ 1, 2 ] }' patch '[ { "op": "copy", "from": "\/foo\/0", "path": "\/foo\/0" } ]' : OK
 Testing 'Copying the root into a member', doc '{ "a": 1 }' patch '[ { "op": "copy", "from": "", "path": "\/b" } ]' : OK
+Testing 'Moving the root into a member must fail', doc '{ "a": 1 }' patch '[ { "op": "move", "from": "", "path": "\/b" } ]' : OK
+ => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Invalid attempt to move parent under a child
 Testing 'Moving a location into one of its children must fail', doc '{ "a": { "b": 1 } }' patch '[ { "op": "move", "from": "\/a", "path": "\/a\/c" } ]' : OK
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Invalid attempt to move parent under a child
 Testing 'Remove members whose names need escaping', doc '{ "a\/b": 1, "m~n": 2, "c": 3 }' patch '[ { "op": "remove", "path": "\/a~1b" }, { "op": "remove", "path": "\/m~0n" } ]' : OK
@@ -185,11 +192,11 @@ Testing 'missing 'value' parameter to test', doc '[ null ]' patch '[ { "op": "te
 Testing 'missing value parameter to test - where undef is falsy', doc '[ false ]' patch '[ { "op": "test", "path": "\/0" } ]' : OK
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object does not contain a 'value' field
 Testing 'missing from parameter to copy', doc '[ 1 ]' patch '[ { "op": "copy", "path": "\/-" } ]' : OK
- => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch does not contain a 'from' field
+ => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object does not contain a 'from' field
 Testing 'missing from location to copy', doc '{ "foo": 1 }' patch '[ { "op": "copy", "from": "\/bar", "path": "\/foo" } ]' : OK
  => json_patch_apply failed as expected: ERRNO=ENOENT at patch idx 0: Did not find element referenced by from field
 Testing 'missing from parameter to move', doc '{ "foo": 1 }' patch '[ { "op": "move", "path": "" } ]' : OK
- => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch does not contain a 'from' field
+ => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object does not contain a 'from' field
 Testing 'missing from location to move', doc '{ "foo": 1 }' patch '[ { "op": "move", "from": "\/bar", "path": "\/foo" } ]' : OK
  => json_patch_apply failed as expected: ERRNO=ENOENT at patch idx 0: Did not find element referenced by from field
 Testing 'duplicate ops, json-c parses this as op:move', doc '{ "foo": "bar" }' patch '[ { "op": "move", "path": "\/baz", "value": "qux", "from": "\/foo" } ]' : OK

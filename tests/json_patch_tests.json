@@ -90,13 +90,15 @@
       "patch": [{"op": "add", "path": "/baz/0/foo", "value": "world"}],
       "expected": {"foo": 1, "baz": [{"qux": "hello", "foo": "world"}]} },
 
-    { "doc": {"bar": [1, 2]},
+    { "comment": "Out of bounds (upper)",
+      "doc": {"bar": [1, 2]},
       "patch": [{"op": "add", "path": "/bar/8", "value": "5"}],
-      "error": "Out of bounds (upper)" },
+      "error": "Failed to set value at path referenced by 'path' field" },
 
-    { "doc": {"bar": [1, 2]},
+    { "comment": "Out of bounds (lower)",
+      "doc": {"bar": [1, 2]},
       "patch": [{"op": "add", "path": "/bar/-1", "value": "5"}],
-      "error": "Out of bounds (lower)" },
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "doc": {"foo": 1},
       "patch": [{"op": "add", "path": "/bar", "value": true}],
@@ -135,12 +137,12 @@
     { "comment": "add item to array at index > length should fail",
       "doc": ["foo", "sil"],
       "patch": [{"op":"add", "path": "/3", "value": "bar"}],
-      "error": "index is greater than number of items in array" },
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "comment": "Move within an array to the old array length is out of bounds",
       "doc": {"foo": [1, 2, 3]},
       "patch": [{"op": "move", "from": "/foo/0", "path": "/foo/3"}],
-      "error": "/foo/3 is past the end of the array once /foo/0 is removed" },
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "comment": "Move within an array to its last index",
       "doc": {"foo": [1, 2, 3]},
@@ -180,47 +182,56 @@
     { "comment": "test does not round integers to doubles",
       "doc": 9007199254740993,
       "patch": [{"op": "test", "path": "", "value": 9007199254740992.0}],
-      "error": "different integers must not compare equal after rounding" },
+      "comment2": "different integers must not compare equal after rounding",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not round negative integers to doubles",
       "doc": -9007199254740993,
       "patch": [{"op": "test", "path": "", "value": -9007199254740992.0}],
-      "error": "different negative integers must not compare equal after rounding" },
+      "comment2": "different negative integers must not compare equal after rounding",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not truncate fractional numbers",
       "doc": 1,
       "patch": [{"op": "test", "path": "", "value": 1.5}],
-      "error": "fractional number must not compare equal to an integer" },
+      "comment2": "fractional number must not compare equal to an integer",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not truncate negative fractional numbers",
       "doc": -1,
       "patch": [{"op": "test", "path": "", "value": -1.5}],
-      "error": "negative fractional number must not compare equal to an integer" },
+      "comment2": "negative fractional number must not compare equal to an integer",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not clamp out of range unsigned numbers",
       "doc": 18446744073709551615,
       "patch": [{"op": "test", "path": "", "value": 18446744073709551616.0}],
-      "error": "out of range double must not compare equal to UINT64_MAX" },
+      "comment2": "out of range double must not compare equal to UINT64_MAX",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not clamp out of range negative numbers",
       "doc": -9223372036854775808,
       "patch": [{"op": "test", "path": "", "value": -18446744073709551616.0}],
-      "error": "out of range double must not compare equal to INT64_MIN" },
+      "comment2": "out of range double must not compare equal to INT64_MIN",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not coerce boolean values to numbers",
       "doc": true,
       "patch": [{"op": "test", "path": "", "value": 1.0}],
-      "error": "boolean is not a number" },
+      "comment2": "boolean is not a number",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test does not coerce strings to numbers",
       "doc": "1",
       "patch": [{"op": "test", "path": "", "value": 1.0}],
-      "error": "string is not a number" },
+      "comment2": "string is not a number",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test checks numeric equality recursively",
       "doc": {"a": [1, {"n": -2}]},
       "patch": [{"op": "test", "path": "", "value": {"a": [1.0, {"n": -3.0}]}}],
-      "error": "nested numbers differ" },
+      "comment2": "nested numbers differ",
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "test against implementation-specific numeric parsing",
       "doc": {"1e0": "foo"},
@@ -230,11 +241,12 @@
     { "comment": "test with bad number should fail",
       "doc": ["foo", "bar"],
       "patch": [{"op": "test", "path": "/1e0", "value": "bar"}],
-      "error": "test op shouldn't get array element 1" },
+      "error": "Invalid path field" },
 
     { "doc": ["foo", "sil"],
       "patch": [{"op": "add", "path": "/bar", "value": 42}],
-      "error": "Object operation on array target" },
+      "comment": "Object operation on array target",
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "doc": ["foo", "sil"],
       "patch": [{"op": "add", "path": "/1", "value": ["bar", "baz"]}],
@@ -303,7 +315,8 @@
         {"op": "remove", "path": ""},
         {"op": "replace", "path": "", "value": {"baz": "qux"}}
       ],
-      "error": "The spec says the target location must exist, so replacing a null document fails"
+      "comment2": "The spec says the target location must exist, so replacing a null document fails",
+      "error": "Invalid path field"
     },
 
     { "comment": "remove whole document",
@@ -331,15 +344,15 @@
       "Note1": "We can't pass null in to json_patch_apply, so start with _something_ and remove it",
       "patch": [
           {"op": "remove", "path": ""},
-          {"op": "remove", "path": ""},
+          {"op": "remove", "path": ""}
       ],
-      "error": "The spec says the target location must exist, so removing a null document fails"
+      "error": "Invalid path field"
     },
 
     { "comment": "test replace with missing parent key should fail",
       "doc": {"bar": "baz"},
       "patch": [{"op": "replace", "path": "/foo/bar", "value": false}],
-      "error": "replace op should fail with missing parent key" },
+      "error": "Did not find element referenced by path field" },
 
     { "comment": "spurious patch properties",
       "doc": {"foo": 1},
@@ -421,9 +434,10 @@
       "expected": {"foo": {"bar": [1, 2, 5, 4]}},
       "comment": "test should pass - no error" },
 
-    { "doc": {"foo": {"bar": [1, 2, 5, 4]}},
+    { "comment": "test op should fail",
+      "doc": {"foo": {"bar": [1, 2, 5, 4]}},
       "patch": [{"op": "test", "path": "/foo", "value": [1, 2]}],
-      "error": "test op should fail" },
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "Test the whole document",
       "doc": { "foo": 1 },
@@ -434,7 +448,7 @@
       "doc": { "foo": 1 },
       "patch": [{"op": "test", "path": "", "value": {"foo": 2}}],
       "expected": { "foo": 1 },
-      "error": "Tested value does not match original doc" },
+      "error": "Value of element referenced by 'path' field did not match 'value' field" },
 
     { "comment": "Empty-string element",
       "doc": { "": 1 },
@@ -484,16 +498,35 @@
       "doc": {"foo": 1},
       "patch": [{"op": "move", "from": "/foo", "path": "/foo"}],
       "expected": {"foo": 1} },
+    { "comment": "Move root to same location has no effect",
+      "doc": {"foo": 1},
+      "patch": [{"op": "move", "from": "", "path": ""}],
+      "expected": {"foo": 1}
+    },
+    { "comment": "Move empty key to same location has no effect",
+      "doc": {"foo": 1, "": "weird"},
+      "patch": [{"op": "move", "from": "/", "path": "/"}],
+      "expected": {"foo": 1 , "": "weird"} ,
+    },
+    { "comment": "Move nonexistent empty key to same location must fail",
+      "doc": {"foo": 1},
+      "patch": [{"op": "move", "from": "/", "path": "/"}],
+      "error": "Did not find element referenced by from field"
+    },
+    { "comment": "Move to same empty location has no effect",
+      "doc": {"foo": 1},
+      "patch": [{"op": "move", "from": "", "path": ""}],
+      "expected": {"foo": 1} },
 
     { "comment": "Move to same nonexistent location must fail",
       "doc": {"foo": 1},
       "patch": [{"op": "move", "from": "/bar", "path": "/bar"}],
-      "error": "moving a nonexistent location onto itself must fail" },
+      "error": "Did not find element referenced by from field" },
 
     { "comment": "Move to same invalid pointer must fail",
       "doc": {"foo": 1},
       "patch": [{"op": "move", "from": "foo", "path": "foo"}],
-      "error": "moving an invalid pointer onto itself must fail" },
+      "error": "Invalid from field" },
 
     { "comment": "Move between sibling keys sharing a name prefix is not a parent/child move",
       "doc": {"aa": 1, "aab": 2},
@@ -508,12 +541,12 @@
     { "comment": "Moving the root to a path without a leading '/' must fail, not free the document",
       "doc": {"a": null},
       "patch": [{"op": "move", "from": "", "path": "a"}],
-      "error": "the root is a parent of every other location" },
+      "error": "Invalid attempt to move parent under a child" },
 
     { "comment": "Copying the root to a path without a leading '/' must fail",
       "doc": {"a": null},
       "patch": [{"op": "copy", "from": "", "path": "a"}],
-      "error": "a path without a leading '/' is not a valid JSON pointer" },
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "comment": "Copying a location into one of its children is allowed (only move forbids it)",
       "doc": {"a": {"b": 1}},
@@ -530,10 +563,15 @@
       "patch": [{"op": "copy", "from": "", "path": "/b"}],
       "expected": {"a": 1, "b": {"a": 1}} },
 
+    { "comment": "Moving the root into a member must fail",
+      "doc": {"a": 1},
+      "patch": [{"op": "move", "from": "", "path": "/b"}],
+      "error": "Invalid attempt to move parent under a child" }, 
+
     { "comment": "Moving a location into one of its children must fail",
       "doc": {"a": {"b": 1}},
       "patch": [{"op": "move", "from": "/a", "path": "/a/c"}],
-      "error": "a location cannot be moved into one of its children" },
+      "error": "Invalid attempt to move parent under a child" },
 
     { "comment": "Remove members whose names need escaping",
       "doc": {"a/b": 1, "m~n": 2, "c": 3},
@@ -576,7 +614,7 @@
     { "comment": "test remove with bad number should fail",
       "doc": {"foo": 1, "baz": [{"qux": "hello"}]},
       "patch": [{"op": "remove", "path": "/baz/1e0/qux"}],
-      "error": "remove op shouldn't remove from array with bad number" },
+      "error": "Invalid path field" },
 
     { "comment": "test remove on array",
       "doc": [1, 2, 3, 4],
@@ -592,82 +630,88 @@
     { "comment": "test remove with bad index should fail",
       "doc": [1, 2, 3, 4],
       "patch": [{"op": "remove", "path": "/1e0"}],
-      "error": "remove op shouldn't remove from array with bad number" },
+      "comment2": "remove op shouldn't remove from array with bad number",
+      "error": "Invalid path field" },
 
     { "comment": "test replace with bad number should fail",
       "doc": [""],
       "patch": [{"op": "replace", "path": "/1e0", "value": false}],
-      "error": "replace op shouldn't replace in array with bad number" },
+      "comment2": "replace op shouldn't replace in array with bad number",
+      "error": "Invalid path field" },
 
     { "comment": "test copy with bad number should fail",
       "doc": {"baz": [1,2,3], "bar": 1},
       "patch": [{"op": "copy", "from": "/baz/1e0", "path": "/boo"}],
-      "error": "copy op shouldn't work with bad number" },
+      "comment2": "copy op shouldn't work with bad number",
+      "error": "Invalid from field" },
 
     { "comment": "test move with bad number should fail",
       "doc": {"foo": 1, "baz": [1,2,3,4]},
       "patch": [{"op": "move", "from": "/baz/1e0", "path": "/foo"}],
-      "error": "move op shouldn't work with bad number" },
+      "comment2": "move op shouldn't work with bad number",
+      "error": "Invalid from field" },
 
     { "comment": "test add with bad number should fail",
       "doc": ["foo", "sil"],
       "patch": [{"op": "add", "path": "/1e0", "value": "bar"}],
-      "error": "add op shouldn't add to array with bad number" },
+      "comment2": "add op shouldn't add to array with bad number",
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "comment": "missing 'path' parameter",
       "doc": {},
       "patch": [ { "op": "add", "value": "bar" } ],
-      "error": "missing 'path' parameter" },
+      "error": "Patch object does not contain 'path' field" },
 
     { "comment": "'path' parameter with null value",
       "doc": {},
       "patch": [ { "op": "add", "path": null, "value": "bar" } ],
-      "error": "null is not valid value for 'path'" },
+      "error": "Patch object 'path' field is not a string" },
 
     { "comment": "invalid JSON Pointer token",
       "doc": {},
       "patch": [ { "op": "add", "path": "foo", "value": "bar" } ],
-      "error": "JSON Pointer should start with a slash" },
+      "comment2": "JSON Pointer should start with a slash",
+      "error": "Failed to set value at path referenced by 'path' field" },
 
     { "comment": "missing 'value' parameter to add",
       "doc": [ 1 ],
       "patch": [ { "op": "add", "path": "/-" } ],
-      "error": "missing 'value' parameter" },
+      "error": "Patch object does not contain a 'value' field" },
 
     { "comment": "missing 'value' parameter to replace",
       "doc": [ 1 ],
       "patch": [ { "op": "replace", "path": "/0" } ],
-      "error": "missing 'value' parameter" },
+      "error": "Patch object does not contain a 'value' field" },
 
     { "comment": "missing 'value' parameter to test",
       "doc": [ null ],
       "patch": [ { "op": "test", "path": "/0" } ],
-      "error": "missing 'value' parameter" },
+      "error": "Patch object does not contain a 'value' field" },
 
     { "comment": "missing value parameter to test - where undef is falsy",
       "doc": [ false ],
       "patch": [ { "op": "test", "path": "/0" } ],
-      "error": "missing 'value' parameter" },
+      "error": "Patch object does not contain a 'value' field" },
 
     { "comment": "missing from parameter to copy",
       "doc": [ 1 ],
       "patch": [ { "op": "copy", "path": "/-" } ],
-      "error": "missing 'from' parameter" },
+      "error": "Patch object does not contain a 'from' field" },
 
     { "comment": "missing from location to copy",
       "doc": { "foo": 1 },
       "patch": [ { "op": "copy", "from": "/bar", "path": "/foo" } ],
-      "error": "missing 'from' location" },
+      "error": "Did not find element referenced by from field" },
 
     { "comment": "missing from parameter to move",
       "doc": { "foo": 1 },
       "patch": [ { "op": "move", "path": "" } ],
-      "error": "missing 'from' parameter" },
+      "error": "Patch object does not contain a 'from' field" },
 
     { "comment": "missing from location to move",
       "doc": { "foo": 1 },
       "patch": [ { "op": "move", "from": "/bar", "path": "/foo" } ],
-      "error": "missing 'from' location" },
+      "error": "Did not find element referenced by from field" },
 
     { "comment": "duplicate ops, json-c parses this as op:move",
       "doc": { "foo": "bar" },
@@ -680,32 +724,37 @@
     { "comment": "unrecognized op should fail",
       "doc": {"foo": 1},
       "patch": [{"op": "spam", "path": "/foo", "value": 1}],
-      "error": "Unrecognized op 'spam'" },
+      "error": "Patch object has invalid 'op' field" },
 
     { "comment": "test with bad array number that has leading zeros",
       "doc": ["foo", "bar"],
       "patch": [{"op": "test", "path": "/00", "value": "foo"}],
-      "error": "test op should reject the array value, it has leading zeros" },
+      "comment2": "test op should reject the array value, it has leading zeros",
+      "error": "Invalid path field" },
 
     { "comment": "test with bad array number that has leading zeros",
       "doc": ["foo", "bar"],
       "patch": [{"op": "test", "path": "/01", "value": "bar"}],
-      "error": "test op should reject the array value, it has leading zeros" },
+      "comment2": "test op should reject the array value, it has leading zeros",
+      "error": "Invalid path field" },
 
     { "comment": "Removing nonexistent field",
       "doc": {"foo" : "bar"},
       "patch": [{"op": "remove", "path": "/baz"}],
-      "error": "removing a nonexistent field should fail" },
+      "comment2": "removing a nonexistent field should fail",
+      "error": "Did not find element referenced by path field" },
 
     { "comment": "Removing deep nonexistent path",
       "doc": {"foo" : "bar"},
       "patch": [{"op": "remove", "path": "/missing1/missing2"}],
-      "error": "removing a nonexistent field should fail" },
+      "comment2": "removing a nonexistent field should fail",
+      "error": "Did not find element referenced by path field" },
 
     { "comment": "Removing nonexistent index",
       "doc": ["foo", "bar"],
       "patch": [{"op": "remove", "path": "/2"}],
-      "error": "removing a nonexistent index should fail" },
+      "comment2": "removing a nonexistent index should fail",
+      "error": "Did not find element referenced by path field" },
 
     { "comment": "Patch with different capitalisation than doc",
        "doc": {"foo":"bar"},
@@ -723,19 +772,22 @@
     { "comment": "null op field must be rejected, not dereferenced",
        "doc": {"foo": "bar"},
        "patch": [{"op": null, "path": "/foo"}],
-       "error": "a null op field should fail rather than crash"
+       "comment2": "a null op field should fail rather than crash",
+       "error": "Patch object 'op' field is not a string"
     },
 
     { "comment": "null from field must be rejected, not dereferenced",
        "doc": {"foo": "bar"},
        "patch": [{"op": "move", "from": null, "path": "/foo"}],
-       "error": "a null from field should fail rather than crash"
+       "comment2": "a null from field should fail rather than crash",
+       "error": "Patch object 'from' field is not a string"
     },
 
     { "comment": "null path field must be rejected, not dereferenced",
        "doc": {"foo": "bar"},
        "patch": [{"op": "remove", "path": null}],
-       "error": "a null path field should fail rather than crash"
+       "comment2": "a null path field should fail rather than crash",
+       "error": "Patch object 'path' field is not a string"
     },
 
     { "comment": "path containing a NUL must not be truncated to a different member",
