@@ -31,13 +31,38 @@
 #endif
 #endif
 
+/*
+ * Optional bounds annotations for Clang's -fbounds-safety.
+ *
+ * JSON_C_COUNTED_BY() expands to an attribute only when the compiler is
+ * building with -fbounds-safety (__has_feature(bounds_safety)) *and*
+ * JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS is defined.  Otherwise it
+ * expands to nothing, so ordinary builds and the ABI are unchanged.
+ * The json-c sources that are annotated define that macro themselves
+ * when they are compiled with the flag; applications keep the
+ * historical types unless they opt in.
+ *
+ * When the annotations are enabled, a counted pointer and the field
+ * that holds its count must be assigned together.
+ */
+#ifndef JSON_C_COUNTED_BY
+#if defined(__has_feature)
+#if __has_feature(bounds_safety) && defined(JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS)
+#define JSON_C_COUNTED_BY(n) __attribute__((__counted_by__(n)))
+#endif
+#endif
+#ifndef JSON_C_COUNTED_BY
+#define JSON_C_COUNTED_BY(n)
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 struct printbuf
 {
-	char *buf;
+	char *JSON_C_COUNTED_BY(size) buf;
 	int bpos;
 	int size;
 };
@@ -55,7 +80,8 @@ JSON_EXPORT struct printbuf *printbuf_new(void);
  * The source may point into p->buf, including a region that overlaps the
  * appended destination.
  */
-JSON_EXPORT int printbuf_memappend(struct printbuf *p, const char *buf, int size);
+JSON_EXPORT int printbuf_memappend(struct printbuf *p, const char *JSON_C_COUNTED_BY(size) buf,
+                                   int size);
 
 #define printbuf_memappend_fast(p, bufptr, bufsize)                  \
 	do                                                           \
