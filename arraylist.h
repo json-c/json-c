@@ -24,13 +24,38 @@ extern "C" {
 
 #include <stddef.h>
 
+/*
+ * Optional bounds annotations for Clang's -fbounds-safety.
+ *
+ * JSON_C_COUNTED_BY() expands to an attribute only when the compiler is
+ * building with -fbounds-safety (__has_feature(bounds_safety)) *and*
+ * JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS is defined.  Otherwise it
+ * expands to nothing, so ordinary builds and the ABI are unchanged.
+ * The json-c sources that are annotated define that macro themselves
+ * when they are compiled with the flag; applications keep the
+ * historical types unless they opt in.
+ *
+ * When the annotations are enabled, a counted pointer and the field
+ * that holds its count must be assigned together.
+ */
+#ifndef JSON_C_COUNTED_BY
+#if defined(__has_feature)
+#if __has_feature(bounds_safety) && defined(JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS)
+#define JSON_C_COUNTED_BY(n) __attribute__((__counted_by__(n)))
+#endif
+#endif
+#ifndef JSON_C_COUNTED_BY
+#define JSON_C_COUNTED_BY(n)
+#endif
+#endif
+
 #define ARRAY_LIST_DEFAULT_SIZE 32
 
 typedef void(array_list_free_fn)(void *data);
 
 struct array_list
 {
-	void **array;
+	void **JSON_C_COUNTED_BY(size) array;
 	size_t length;
 	size_t size;
 	array_list_free_fn *free_fn;
