@@ -15,6 +15,22 @@
 
 #include "config.h"
 
+/* Helpers for compiling this file with -fbounds-safety. */
+#if defined(__has_feature)
+#if __has_feature(bounds_safety)
+/* vasprintf() stores a plain pointer: receive it in a thin, unchecked
+ * local and attach the returned length before using it. */
+#define PRINTBUF_UNSAFE_INDEXABLE __attribute__((__unsafe_indexable__))
+#define PRINTBUF_OUT_PTR(pp) ((void *)(pp))
+#define PRINTBUF_FORGE_BIDI(ptr, len) __builtin_unsafe_forge_bidi_indexable((ptr), (len))
+#endif
+#endif
+#ifndef PRINTBUF_UNSAFE_INDEXABLE
+#define PRINTBUF_UNSAFE_INDEXABLE
+#define PRINTBUF_OUT_PTR(pp) (pp)
+#define PRINTBUF_FORGE_BIDI(ptr, len) (ptr)
+#endif
+
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -33,22 +49,28 @@
 #include "snprintf_compat.h"
 #include "vasprintf_compat.h"
 
+/* Initial size of the buffer allocated by printbuf_new(). */
+#define PRINTBUF_INITIAL_SIZE 32
+
 static int printbuf_extend(struct printbuf *p, int min_size);
 
 struct printbuf *printbuf_new(void)
 {
 	struct printbuf *p;
+	char *buf;
 
 	p = (struct printbuf *)calloc(1, sizeof(struct printbuf));
 	if (!p)
 		return NULL;
-	p->size = 32;
-	p->bpos = 0;
-	if (!(p->buf = (char *)malloc(p->size)))
+	if (!(buf = (char *)malloc(PRINTBUF_INITIAL_SIZE)))
 	{
 		free(p);
 		return NULL;
 	}
+	/* Store the buffer together with its size (see printbuf.h). */
+	p->buf = buf;
+	p->size = PRINTBUF_INITIAL_SIZE;
+	p->bpos = 0;
 	p->buf[0] = '\0';
 	return p;
 }
@@ -95,8 +117,10 @@ static int printbuf_extend(struct printbuf *p, int min_size)
 	return 0;
 }
 
-int printbuf_memappend(struct printbuf *p, const char *buf, int size)
+int printbuf_memappend(struct printbuf *p, const char *JSON_C_COUNTED_BY(size) buf, int size)
 {
+	const char *src = buf;
+
 	/* Prevent signed integer overflows with large buffers. */
 	if (size < 0 || size > INT_MAX - p->bpos - 1)
 	{
@@ -115,9 +139,9 @@ int printbuf_memappend(struct printbuf *p, const char *buf, int size)
 		if (printbuf_extend(p, p->bpos + size + 1) < 0)
 			return -1;
 		if (buf_offset >= 0)
-			buf = p->buf + buf_offset;
+			src = p->buf + buf_offset;
 	}
-	memmove(p->buf + p->bpos, buf, size);
+	memmove(p->buf + p->bpos, src, size);
 	p->bpos += size;
 	p->buf[p->bpos] = '\0';
 	return size;
@@ -158,7 +182,7 @@ int printbuf_memset(struct printbuf *pb, int offset, int charvalue, int len)
 int sprintbuf(struct printbuf *p, const char *msg, ...)
 {
 	va_list ap;
-	char *t;
+	char *PRINTBUF_UNSAFE_INDEXABLE t;
 	int size;
 	char buf[128];
 
@@ -174,13 +198,13 @@ int sprintbuf(struct printbuf *p, const char *msg, ...)
 	if (size < 0 || size > 127)
 	{
 		va_start(ap, msg);
-		if ((size = vasprintf(&t, msg, ap)) < 0)
+		if ((size = vasprintf(PRINTBUF_OUT_PTR(&t), msg, ap)) < 0)
 		{
 			va_end(ap);
 			return -1;
 		}
 		va_end(ap);
-		size = printbuf_memappend(p, t, size);
+		size = printbuf_memappend(p, PRINTBUF_FORGE_BIDI(t, size), size);
 		free(t);
 	}
 	else
