@@ -35,19 +35,16 @@
  * Optional bounds annotations for Clang's -fbounds-safety.
  *
  * JSON_C_COUNTED_BY() expands to an attribute only when the compiler is
- * building with -fbounds-safety (__has_feature(bounds_safety)) *and*
- * JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS is defined.  Otherwise it
- * expands to nothing, so ordinary builds and the ABI are unchanged.
- * The json-c sources that are annotated define that macro themselves
- * when they are compiled with the flag; applications keep the
- * historical types unless they opt in.
+ * building with -fbounds-safety (__has_feature(bounds_safety)).  Otherwise
+ * it expands to nothing.  The attribute does not change the layout or the
+ * ABI of the annotated types and functions.
  *
- * When the annotations are enabled, a counted pointer and the field
- * that holds its count must be assigned together.
+ * When the annotations are active, a counted pointer and the field that
+ * holds its count must be assigned together.
  */
 #ifndef JSON_C_COUNTED_BY
 #if defined(__has_feature)
-#if __has_feature(bounds_safety) && defined(JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS)
+#if __has_feature(bounds_safety)
 #define JSON_C_COUNTED_BY(n) __attribute__((__counted_by__(n)))
 #endif
 #endif

@@ -15,11 +15,9 @@
 
 #include "config.h"
 
-/* Enable the optional bounds annotations in printbuf.h when this file is
- * itself compiled with -fbounds-safety. */
+/* Helpers for compiling this file with -fbounds-safety. */
 #if defined(__has_feature)
 #if __has_feature(bounds_safety)
-#define JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS 1
 /* vasprintf() stores a plain pointer: receive it in a thin, unchecked
  * local and attach the returned length before using it. */
 #define PRINTBUF_UNSAFE_INDEXABLE __attribute__((__unsafe_indexable__))
@@ -51,6 +49,9 @@
 #include "snprintf_compat.h"
 #include "vasprintf_compat.h"
 
+/* Initial size of the buffer allocated by printbuf_new(). */
+#define PRINTBUF_INITIAL_SIZE 32
+
 static int printbuf_extend(struct printbuf *p, int min_size);
 
 struct printbuf *printbuf_new(void)
@@ -61,14 +62,14 @@ struct printbuf *printbuf_new(void)
 	p = (struct printbuf *)calloc(1, sizeof(struct printbuf));
 	if (!p)
 		return NULL;
-	if (!(buf = (char *)malloc(32)))
+	if (!(buf = (char *)malloc(PRINTBUF_INITIAL_SIZE)))
 	{
 		free(p);
 		return NULL;
 	}
 	/* Store the buffer together with its size (see printbuf.h). */
 	p->buf = buf;
-	p->size = 32;
+	p->size = PRINTBUF_INITIAL_SIZE;
 	p->bpos = 0;
 	p->buf[0] = '\0';
 	return p;
@@ -111,8 +112,8 @@ static int printbuf_extend(struct printbuf *p, int min_size)
 #endif /* PRINTBUF_DEBUG */
 	if (!(t = (char *)realloc(p->buf, new_size)))
 		return -1;
-	p->buf = t;
 	p->size = new_size;
+	p->buf = t;
 	return 0;
 }
 

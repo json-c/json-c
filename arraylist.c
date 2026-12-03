@@ -11,11 +11,9 @@
 
 #include "config.h"
 
-/* Enable the optional bounds annotations in arraylist.h when this file is
- * itself compiled with -fbounds-safety. */
+/* Helpers for compiling this file with -fbounds-safety. */
 #if defined(__has_feature)
 #if __has_feature(bounds_safety)
-#define JSON_C_ENABLE_BOUNDS_SAFETY_ANNOTATIONS 1
 /* bsearch() returns an unchecked pointer to a single element. */
 #define ARRAYLIST_FORGE_SINGLE(ptr) __builtin_unsafe_forge_single(ptr)
 #endif
