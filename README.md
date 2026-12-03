@@ -83,6 +83,14 @@ sudo apt install doxygen  # optional
 sudo apt install valgrind # optional
 ```
 
+### Install using zypper (e.g. openSUSE Tumbleweed)
+```sh
+sudo zypper install git
+sudo zypper install cmake
+sudo zypper install doxygen  # optional
+sudo zypper install valgrind # optional
+```
+
 <a name="buildcmds"></a>
 ### Build instructions:
 
