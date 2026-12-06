@@ -10,10 +10,19 @@
  * used to json_object_put() the root and store the freed pointer back,
  * leaving the document dangling: a use-after-free / double-free.  The same
  * applies to re-inserting an array element into its own slot via
- * json_object_array_put_idx().  json_object_object_add_ex() already guards
- * this class ("trivial loop"); these tests pin the equivalent behaviour for
- * the pointer and array entry points.
+ * json_object_array_put_idx(), and to re-adding an object member under its
+ * own key via json_object_object_add().  These tests pin the no-op
+ * behaviour for all three entry points.
  */
+
+static int delete_was_called = 0;
+static void note_delete(struct json_object *jso, void *userdata)
+{
+	(void)jso;
+	(void)userdata;
+	delete_was_called = 1;
+}
+
 int main(void)
 {
 	struct json_object *root, *inner;
@@ -41,6 +50,23 @@ int main(void)
 	assert(json_object_array_length(root) == 1);
 	assert(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN) != NULL);
 	json_object_put(root);
+
+	/* 4. json_object_object_add(obj, key, obj[key]) must be a safe no-op.
+	 * The delete callback fires exactly when the refcount reaches zero, so
+	 * it tells us whether the stored value was destroyed behind the entry.
+	 */
+	root = json_object_new_object();
+	inner = json_object_new_int(1);
+	json_object_set_userdata(inner, NULL, &note_delete);
+	json_object_object_add(root, "a", inner);
+	delete_was_called = 0;
+	assert(json_object_object_add(root, "a", inner) == 0);
+	assert(!delete_was_called);
+	assert(json_object_object_get(root, "a") == inner);
+	assert(json_object_get_int(inner) == 1);
+	assert(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN) != NULL);
+	json_object_put(root);
+	assert(delete_was_called);
 
 	puts("PASS");
 	return 0;
