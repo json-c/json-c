@@ -481,7 +481,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			case '"':
 				state = json_tokener_state_string;
 				printbuf_reset(tok->pb);
-				tok->quote_char = c;
+				tok->single_quote = (c == '\'');
+				tok->has_embedded_nul = 0;
 				break;
 			case 'T':
 			case 't':
@@ -687,12 +688,12 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			const char *case_start = str;
 			while (1)
 			{
-				if (c == tok->quote_char)
+				if ((!tok->single_quote && c == '"') || (tok->single_quote && c == '\''))
 				{
 					printbuf_memappend_checked(tok->pb, case_start,
 					                           str - case_start);
-					current =
-					    json_object_new_string_len(tok->pb->buf, tok->pb->bpos);
+					current = json_object_new_bytes(tok->pb->buf, tok->pb->bpos, tok->has_embedded_nul ? 1 : -1);
+					
 					if (current == NULL)
 					{
 						tok->err = json_tokener_error_memory;
@@ -820,11 +821,19 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			 * with strdup() would silently truncate it and could
 			 * merge it with a different key, e.g. "a\u0000b" and
 			 * "a", so reject it instead.
+			 * String values now *do* have a way to get the un-truncated
+			 * value: json_object_get_bytes(), but it's a relatively newly
+			 * added function so default to rejecting nuls there too.
 			 */
-			if (tok->ucs_char == 0 && saved_state == json_tokener_state_object_field)
+			if (tok->ucs_char == 0)
 			{
-				tok->err = json_tokener_error_parse_string;
-				goto out;
+				if (! (tok->flags & JSON_TOKENER_ALLOW_EMBEDDED_NUL) ||
+				    saved_state == json_tokener_state_object_field)
+				{
+					tok->err = json_tokener_error_parse_string;
+					goto out;
+				}
+				tok->has_embedded_nul = 1;
 			}
 
 			if (tok->ucs_char < 0x80)
@@ -1319,7 +1328,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			else if (c == '"' || (c == '\'' && !(tok->flags & JSON_TOKENER_STRICT)))
 			{
 				/* in STRICT mode only double-quoted keys are allowed */
-				tok->quote_char = c;
+				tok->single_quote = (c == '\'');
 				printbuf_reset(tok->pb);
 				state = json_tokener_state_object_field;
 			}
@@ -1336,7 +1345,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			const char *case_start = str;
 			while (1)
 			{
-				if (c == tok->quote_char)
+				if ((!tok->single_quote && c == '"') || (tok->single_quote && c == '\''))
 				{
 					printbuf_memappend_checked(tok->pb, case_start,
 					                           str - case_start);

@@ -252,6 +252,93 @@ static void test_verbose_parse(void)
 	puts("json_tokener_parse_verbose() OK");
 }
 
+struct incremental_step;
+
+#ifndef __STRING
+#define __STRING(x) #x
+#endif
+
+int _check_embedded_nul_sequence(struct incremental_step *step, json_object *jso, int *should_have_nul, int seqlen)
+{
+	int retval = 0;
+	int ii;
+	for (ii = 0; ii < seqlen; ii++)
+	{
+		json_object *idxval = json_object_array_get_idx(jso, ii);
+		if (!idxval)
+		{
+			printf("ERROR: got NULL at index %d\n", ii);
+			return -1;
+		}
+		if (should_have_nul[ii])
+		{
+			if (!json_object_has_embedded_nul(idxval))
+			{
+				printf("ERROR: json_object_has_embedded_nul() returned 0 at index %d\n", ii);
+				retval = -1;
+			} else if (json_object_get_string(idxval) != NULL)
+			{
+				printf("ERROR: json_object_get_string() should have returned NULL at index %d\n", ii);
+				retval = -1;
+			}
+		}
+		else
+		{
+			if (json_object_has_embedded_nul(idxval))
+			{
+				printf("ERROR: json_object_has_embedded_nul() returned 1 at index %d\n", ii);
+				retval = -1;
+			} else if (json_object_get_string(idxval) == NULL)
+			{
+				printf("ERROR: json_object_get_string() should have returned non-NULL at index %d\n", ii);
+				retval = -1;
+			}
+		}
+	}
+	return retval;
+}
+
+#ifndef NELEM
+#define NELEM(a) (sizeof(a) / sizeof(a[0]))
+#endif
+int check_array0_has_embedded_nul(struct incremental_step *step, json_object *jso)
+{
+	int should_have_nul[] = { 1 };
+	return _check_embedded_nul_sequence(step, jso, should_have_nul, NELEM(should_have_nul));
+}
+int check_embedded_nul_sequence(struct incremental_step *step, json_object *jso)
+{
+	int should_have_nul[] = { 1, 0, 1 };
+	return _check_embedded_nul_sequence(step, jso, should_have_nul, NELEM(should_have_nul));
+}
+int check_field_val_has_embedded_nul(struct incremental_step *step, json_object *jso)
+{
+	json_object *fieldval = NULL;
+	if (json_object_object_get_ex(jso, "a", &fieldval) == 0)
+	{
+		printf("ERROR: failed to get field 'a'\n");
+		return -1;
+	}
+	if (!json_object_has_embedded_nul(fieldval))
+	{
+		printf("ERROR: field 'a' did not have embedded nul\n");
+		return -1;
+	}
+	return 0;
+}
+int check_string_has_embedded_nul(struct incremental_step *step, json_object *jso)
+{
+	if (!json_object_has_embedded_nul(jso))
+	{
+		printf("ERROR: object did not have embedded nul\n");
+		return -1;
+	}
+	return 0;
+}
+
+// Use C(somefunc) to specify a detailed check function for an individual test
+#define C(checkfunc) checkfunc,__STRING(checkfunc)
+
 struct incremental_step
 {
 	const char *string_to_parse;
@@ -260,6 +347,8 @@ struct incremental_step
 	enum json_tokener_error expected_error;
 	int reset_tokener; /* Set to 1 to call json_tokener_reset() after parsing */
 	int tok_flags;     /* JSON_TOKENER_* flags to pass to json_tokener_set_flags() */
+	int (*checkfunc)(struct incremental_step *, json_object *);
+	const char *checkname;
 } incremental_steps[] = {
 
     /* Check that full json messages can be parsed, both w/ and w/o a reset */
@@ -609,10 +698,37 @@ struct incremental_step
     {"{\"a\"::1}", -1, 5, json_tokener_error_parse_unexpected, 1, 0},
     {"{\"a\":}", -1, 5, json_tokener_error_parse_unexpected, 1, 0},
     {"{\"a\":1,\"a\":2}", -1, -1, json_tokener_success, 1, 0},
+
     /* A key can't hold a nul, so reject it rather than truncate it */
     {"{\"a\\u0000b\":1}", -1, 8, json_tokener_error_parse_string, 1, 0},
+    /* nul characters in strings are rejected by default */
     {"{\"a\":1,\"a\\u0000\":2}", -1, 14, json_tokener_error_parse_string, 1, 0},
-    {"[\"a\\u0000b\"]", -1, -1, json_tokener_success, 1, 0},
+    {"\"a\\u0000b\"", -1, 7, json_tokener_error_parse_string, 1, 0},
+    {"[\"a\\u0000b\"]", -1, 8, json_tokener_error_parse_string, 1, 0},
+
+    /* nul characters in strings are allowed if explicitly asked for in... */
+    /* ...top-level strings */
+    {"\"a\\u0000\"", -1, -1, json_tokener_success, 1, JSON_TOKENER_ALLOW_EMBEDDED_NUL,
+        C(check_string_has_embedded_nul)
+    },
+    /* ...strings in arrays */
+    {"[\"a\\u0000b\"]", -1, -1, json_tokener_success, 1, JSON_TOKENER_ALLOW_EMBEDDED_NUL,
+        C(check_array0_has_embedded_nul)
+    },
+    {"[\"a\\u0000b\"]", -1, 8, json_tokener_error_parse_string, 1, 0 },
+
+    /* ...strings in object field values */
+    /* ...but nuls are still not allowed in object field keys */
+    {"{\"a\":1,\"a\\u0000\":2}", -1, 14, json_tokener_error_parse_string, 1, JSON_TOKENER_ALLOW_EMBEDDED_NUL },
+    {"{\"b\":1,\"a\": \"a\\u0000\"}", -1, -1, json_tokener_success, 1, JSON_TOKENER_ALLOW_EMBEDDED_NUL,
+        C(check_field_val_has_embedded_nul)
+    },
+    /* Check that the has_embedded_nul flag is independent for each string */
+    {"[\"a\\u0000b\", \"no nul here\", \"\\u0000\"]", -1, -1, json_tokener_success, 1, JSON_TOKENER_ALLOW_EMBEDDED_NUL,
+        C(check_embedded_nul_sequence)
+    },
+    /* ==================== */
+
     {"\"a\":1}", -1, 3, json_tokener_success, 1, 0},
     {"{\"a\":1", -1, -1, json_tokener_continue, 1, 0}, //}
     {"[,]", -1, 1, json_tokener_error_parse_unexpected, 1, 0},
@@ -829,6 +945,7 @@ static void test_incremental_parse(void)
 		jerr = json_tokener_get_error(tok);
 		if (step->expected_error != json_tokener_success)
 		{
+			assert(step->checkfunc == NULL);
 			if (new_obj != NULL)
 				printf("ERROR: invalid object returned: %s\n",
 				       json_object_to_json_string(new_obj));
@@ -854,12 +971,22 @@ static void test_incremental_parse(void)
 			else if (json_tokener_get_parse_end(tok) != expected_char_offset)
 				printf("ERROR: wrong char_offset %zu != expected %zu\n",
 				       json_tokener_get_parse_end(tok), expected_char_offset);
+			else if (!step->checkfunc)
+				this_step_ok = 1;
 			else
+			{
+				printf("Calling %s... ", step->checkname);
+				if (step->checkfunc(step, new_obj) != 0)
+					printf("ERROR: check function failed\n");
+				else
+					this_step_ok = 1;
+			}
+				
+			if (this_step_ok)
 			{
 				printf("OK: got object of type [%s]: %s\n",
 				       json_type_to_name(json_object_get_type(new_obj)),
 				       json_object_to_json_string(new_obj));
-				this_step_ok = 1;
 			}
 		}
 

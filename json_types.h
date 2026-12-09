@@ -57,19 +57,48 @@ typedef void(json_object_delete_fn)(struct json_object *jso, void *userdata);
 typedef int(json_object_to_json_string_fn)(struct json_object *jso, struct printbuf *pb, int level,
                                            int flags);
 
-/* supported object types */
-
+/** supported object types */
 typedef enum json_type
 {
 	/* If you change this, be sure to update json_type_to_name() too */
+
+	/**
+	 * `null` in serialized json.  In the current implementation, no
+	 * actual json_object instance will have this type.  It refers
+	 * to a json_object * with value NULL.
+	 */
 	json_type_null,
+	/**
+	 * `true` or `false` in serialized json.
+	 */
 	json_type_boolean,
+	/**
+	 * A signed floating point value, in the range supported by double.
+	 */
 	json_type_double,
+	/**
+	 * An signed integer value, up to 64-bits if accessed with json_object_get_int64()
+ 	 */
 	json_type_int,
+	/**
+	 * A json object containing zero or more key value pairs.
+	 */
 	json_type_object,
+	/**
+ 	 * A json array
+	 */
 	json_type_array,
-	json_type_string
+	/**
+	 * A sequence of utf-8 bytes, which may include embedded nul bytes
+	 * when such strings are passed to certain json-c API functions or
+	 * json_tokener is called with JSON_TOKENER_ALLOW_EMBEDDED_NUL.
+	 */
+	json_type_string,
+
+	// Note: max value for json_type must be <0x0F because we use the
+	// high bits of json_object->o_type to store internal flags.
 } json_type;
+
 
 #ifdef __cplusplus
 }

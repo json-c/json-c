@@ -52,7 +52,7 @@ struct json_patch_error {
  * The patch object must be formatted as per RFC 6902, i.e.
  * a json_type_array containing patch operations.
  * If the patch is not correctly formatted, an error will
- * be returned.
+ * be returned.  The patch may not contain embedded nul characters.
  *
  * The json_object at *base will be modified in place.
  * Exactly one of *base or copy_from must be non-NULL.

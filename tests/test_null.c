@@ -44,7 +44,17 @@ int main(void)
 	if (parsed_str)
 	{
 		int parsed_len = json_object_get_string_len(parsed_str);
+		size_t returned_len;
 		const char *parsed_cstr = json_object_get_string(parsed_str);
+		if (parsed_cstr != NULL)
+		{
+			printf("ERROR, json_object_get_string returning non-NULL: %s\n", parsed_cstr);
+		}
+		parsed_cstr = json_object_get_bytes(parsed_str, &returned_len);
+		if ((size_t)parsed_len != returned_len)
+		{
+			printf("ERROR: json_object_get_bytes returned length %zu != json_object_get_string_len() %d\n", returned_len, parsed_len);
+		}
 		int ii;
 		printf("Re-parsed object string len=%d, chars=[", parsed_len);
 		for (ii = 0; ii < parsed_len; ii++)

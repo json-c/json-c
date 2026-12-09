@@ -3,11 +3,18 @@
 ========================================
 Deprecated and removed features:
 --------------------------------
-* none yet
+* struct json_tokener has changed size due to internal field changes.
+  quote_char has been removed, and other fields have been added.
 
 New features
 ------------
-* none yet
+* Allow embedded nul characters in string values, when requested with 
+  JSON_TOKENER_ALLOW_EMBEDDED_NUL, or json_object_new_string_len() detects
+  that the value passed includes a '\0' character.
+** Adds json_object_has_embedded_nul(), json_object_new_bytes() and json_object_get_bytes()
+** json_object_get_string() now returns NULL when nul bytes are present,
+   use json_object_get_bytes() to access these values.
+* json_patch: now produces an error if "op", "from" or "to" contain nul.
 
 Significant changes and bug fixes
 ---------------------------------
