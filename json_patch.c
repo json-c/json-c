@@ -49,15 +49,6 @@
  *   RFC 6902 - https://tools.ietf.org/html/rfc6902
  */
 
-/* json_object_get_string() stops at the first NUL, but a JSON string may hold
- * one (\u0000).  Acting on the truncated text would make a "path" such as
- * "/a\u0000b" address "/a" instead of a member that cannot exist.
- */
-static int json_patch_string_has_nul(struct json_object *jso, const char *s)
-{
-	return strlen(s) != (size_t)json_object_get_string_len(jso);
-}
-
 /* RFC 6902 compares numbers by value, including inside arrays and objects.
  * json_object_equal() deliberately distinguishes integer and double objects.
  */
@@ -282,11 +273,10 @@ static int json_patch_apply_move_copy(struct json_object **res,
 
 	from_s = json_object_get_type(jfrom) == json_type_string ? json_object_get_string(jfrom) : NULL;
 	if (from_s == NULL) {
-		_set_err(EINVAL, "Patch object 'from' field is not a string");
-		return -1;
-	}
-	if (json_patch_string_has_nul(jfrom, from_s)) {
-		_set_err(EINVAL, "Patch object 'from' field contains a NUL character");
+		_set_err(EINVAL, 
+			(json_object_has_embedded_nul(jfrom)) ?
+			 "Patch object has invalid 'from' field (embedded nul)" :
+			 "Patch object 'from' field is not a string");
 		return -1;
 	}
 
@@ -422,11 +412,10 @@ int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
 		}
 		op = json_object_get_type(jop) == json_type_string ? json_object_get_string(jop) : NULL;
 		if (op == NULL) {
-			_set_err(EINVAL, "Patch object 'op' field is not a string");
-			return -1;
-		}
-		if (json_patch_string_has_nul(jop, op)) {
-			_set_err(EINVAL, "Patch object 'op' field contains a NUL character");
+			_set_err(EINVAL, 
+				(json_object_has_embedded_nul(jop)) ?
+				 "Patch object has invalid 'op' field (embedded nul)" :
+				 "Patch object 'op' field is not a string");
 			return -1;
 		}
 		if (!json_object_object_get_ex(patch_elem, "path", &jpath)) {
@@ -437,11 +426,10 @@ int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
 		path = json_object_get_type(jpath) == json_type_string ? json_object_get_string(jpath)
 		                                                       : NULL;
 		if (path == NULL) {
-			_set_err(EINVAL, "Patch object 'path' field is not a string");
-			return -1;
-		}
-		if (json_patch_string_has_nul(jpath, path)) {
-			_set_err(EINVAL, "Patch object 'path' field contains a NUL character");
+			_set_err(EINVAL, 
+				(json_object_has_embedded_nul(jpath)) ?
+				 "Patch object has invalid 'path' field (embedded nul)" :
+				 "Patch object 'path' field is not a string");
 			return -1;
 		}
 

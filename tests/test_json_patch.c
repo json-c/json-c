@@ -50,7 +50,6 @@ int test_json_patch_op(struct json_object *jo)
 		assert(jperr.errno_code != 0);
 		if (error_s == NULL || strcmp(jperr.errmsg, error_s) != 0) {
 			printf("FAIL: wrong error [%s] but expected [%s]\n", jperr.errmsg, error_s);
-			json_object_put(res);
 			test_result = 1;
 		}
 		else
@@ -88,7 +87,7 @@ int test_json_patch_op(struct json_object *jo)
 	return test_result;
 }
 
-void test_json_patch_using_file(const char *testdir, const char *filename)
+int test_json_patch_using_file(const char *testdir, const char *filename)
 {
 	char full_filename[PATH_MAX];
 	if (testdir)
@@ -96,6 +95,7 @@ void test_json_patch_using_file(const char *testdir, const char *filename)
 	else
 		(void)snprintf(full_filename, sizeof(full_filename), "%s", filename);
 	size_t ii;
+	int test_result = 0;
 
 	printf("Testing using file %s\n", filename);
 	json_object *jo = json_object_from_file(full_filename);
@@ -111,16 +111,18 @@ void test_json_patch_using_file(const char *testdir, const char *filename)
 		{
 			fflush(stdout);
 			fflush(stderr);
-			assert(0);
+			test_result = 1;
 		}
 	}
 
 	json_object_put(jo);
+	return test_result;
 }
 
 int main(int argc, char **argv)
 {
 	const char *testdir;
+	int exitcode = 0;
 	if (argc < 2)
 	{
 		fprintf(stderr,

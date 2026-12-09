@@ -211,19 +211,35 @@ JSON_EXPORT int json_object_is_type(const struct json_object *obj, enum json_typ
  */
 JSON_EXPORT enum json_type json_object_get_type(const struct json_object *obj);
 
+/**
+ * Return true (1) if the object is a json_type_string and it has
+ * embedded nul characters.
+ *
+ * This is guaranteed to return false (0) if json_tokener was used without 
+ * JSON_TOKENER_ALLOW_EMBEDDED_NUL and the json_object_* functions were always
+ * called with plain asciiz strings.
+ *
+ * @param obj the json_object instance
+ * @see json_object_new_bytes()
+ */
+JSON_EXPORT json_bool json_object_has_embedded_nul(const struct json_object *obj);
+
 /** Stringify object to json format.
  * Equivalent to json_object_to_json_string_ext(obj, JSON_C_TO_STRING_SPACED)
  * The pointer you get is an internal of your json object. You don't
- * have to free it, later use of json_object_put() should be sufficient.
- * If you can not ensure there's no concurrent access to *obj use
- * strdup().
+ * have to free it, later use of json_object_put() is sufficient.
+ * Any subsequent operations on obj or its children may invalidate the
+ * returned string, you *must* copy it with strdup() if you nead a longer
+ * lifetime.
+ *
  * @param obj the json_object instance
  * @returns a string in JSON format
  */
 JSON_EXPORT const char *json_object_to_json_string(struct json_object *obj);
 
 /** Stringify object to json format
- * @see json_object_to_json_string() for details on how to free string.
+ *
+ * @see json_object_to_json_string() for details.
  * @param obj the json_object instance
  * @param flags formatting options, see JSON_C_TO_STRING_PRETTY and other constants
  * @returns a string in JSON format
@@ -231,7 +247,8 @@ JSON_EXPORT const char *json_object_to_json_string(struct json_object *obj);
 JSON_EXPORT const char *json_object_to_json_string_ext(struct json_object *obj, int flags);
 
 /** Stringify object to json format
- * @see json_object_to_json_string() for details on how to free string.
+ *
+ * @see json_object_to_json_string() for details.
  * @param obj the json_object instance
  * @param flags formatting options, see JSON_C_TO_STRING_PRETTY and other constants
  * @param length a pointer where, if not NULL, the length (without null) is stored
@@ -967,24 +984,54 @@ JSON_EXPORT int json_object_set_double(struct json_object *obj, double new_value
 /** Create a new empty json_object of type json_type_string
  *
  * A copy of the string is made and the memory is managed by the json_object
+ * s is treated as a regular nul terminated string, and strlen(s) + 1 bytes
+ * are copied, so it is not possible to create a json_type_string with embedded
+ * nul characters with this function.
  *
  * @param s the string
  * @returns a json_object of type json_type_string
  * @see json_object_new_string_len()
+ * @see json_object_new_bytes()
  */
 JSON_EXPORT struct json_object *json_object_new_string(const char *s);
 
-/** Create a new empty json_object of type json_type_string and allocate
- * len characters for the new string.
+/** Create a new json_object of type json_type_string, allocate
+ * len bytes, and copy len bytes from s.
+ * The memory pointed to by s *must* be at least len bytes long.
  *
- * A copy of the string is made and the memory is managed by the json_object
+ * Note: this function checks if the passed string contains
+ * embedded nul within len bytes.  
  *
  * @param s the string
- * @param len max length of the new string
- * @returns a json_object of type json_type_string
+ * @param len length of the new string
+ * @returns a json_object of type json_type_string, or NULL on failure
  * @see json_object_new_string()
  */
 JSON_EXPORT struct json_object *json_object_new_string_len(const char *s, const int len);
+
+/** Create a new json_object of type json_type_string, allocate
+ * len bytes, and copy len bytes from s.
+ *
+ * The string may contain nul bytes, so care must be taken
+ * when using it, as json_object_get_string() will return NULL if nul
+ * bytes exist.  When parsing json with json_tokener, objects like that
+ * will only be created if JSON_TOKENER_ALLOW_EMBEDDED_NUL is set.
+ *
+ * When calling this directly, pass 0 for embedded_nul_indicator to
+ * auto-detect if embedded nuls are present.  If you already know,
+ * pass 1 to indicate nuls present, -1 to indicate no nuls present.
+ *
+ * Caution: passing -1 when there _are_ embedded nuls can result in
+ * unexpectedly truncated strings.
+ *
+ * @param s the string
+ * @param len the number of bytes
+ * @param embedded_nul_indicator 1, -1 or 0 for has nul, has no nul, or autodetect
+ * @returns a json_object of type json_type_string, or NULL on failure
+ * @see json_object_get_bytes()
+ * @see json_object_has_embedded_nul()
+ */
+JSON_EXPORT struct json_object *json_object_new_bytes(const char *s, const int len, int embedded_nul_indicator);
 
 /** Get the string value of a json_object
  *
@@ -992,7 +1039,9 @@ JSON_EXPORT struct json_object *json_object_new_string_len(const char *s, const 
  * NULL is returned.
  *
  * If the passed object of type json_type_string, the string contents
- * are returned.
+ * are returned, _unless_ it contains embedded nul bytes, in which case
+ * NULL is returned.
+ * To handle strings that may contain nul bytes, see json_object_get_bytes().
  *
  * Otherwise the JSON representation of the object is returned.
  *
@@ -1014,6 +1063,15 @@ JSON_EXPORT const char *json_object_get_string(struct json_object *obj);
  */
 JSON_EXPORT int json_object_get_string_len(const struct json_object *obj);
 
+/** Get the bytes of a json_type_string, which may contain nul bytes.
+ * Unless json_object_get_string(), this will always succeed for object of
+ * type json_object_string, but calling this on any other type returns NULL.
+ *
+ * @param obj the json_object instance
+ * @param lenp a pointer in which to return the number of bytes
+ */
+JSON_EXPORT const char *json_object_get_bytes(const struct json_object *obj, size_t *lenp);
+
 /** Set the string value of a json_object with zero terminated strings
  * equivalent to json_object_set_string_len (obj, new_value, strlen(new_value))
  * @returns 1 if value is set correctly, 0 otherwise
@@ -1022,9 +1080,12 @@ JSON_EXPORT int json_object_set_string(json_object *obj, const char *new_value);
 
 /** Set the string value of a json_object str
  *
- * The type of obj is checked to be a json_type_string and 0 is returned
+ * The type of obj is checked to be a json_type_string and 0 (fail) is returned
  * if it is not without any further actions. If type of obj is json_type_string
  * the object value is changed to new_value
+ *
+ * This scans new_value for embedded nul bytes within len, and if found will
+ * set the internal "has embedded nul" flag.  See json_object_has_embedded_nul()
  *
  * @param obj the json_object instance
  * @param new_value the value to be set; Since string length is given in len this need not be zero terminated

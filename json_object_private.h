@@ -86,6 +86,18 @@ struct json_object_int
 		uint64_t c_uint64;
 	} cint;
 };
+
+/**
+ * Internal flag that indicates a json_type_string
+ * contains embedded nul bytes.
+ */
+#define _json_type_embedded_nul 0x10
+
+/**
+ * Internal mask to strip off flags from o_type
+ */
+#define _json_type_mask 0x0F
+
 struct json_object_string
 {
 	struct json_object base;

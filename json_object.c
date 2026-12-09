@@ -522,14 +522,21 @@ int json_object_is_type(const struct json_object *jso, enum json_type type)
 {
 	if (!jso)
 		return (type == json_type_null);
-	return (jso->o_type == type);
+	return ((jso->o_type & _json_type_mask) == type);
 }
 
 enum json_type json_object_get_type(const struct json_object *jso)
 {
 	if (!jso)
 		return json_type_null;
-	return jso->o_type;
+	return jso->o_type & _json_type_mask;
+}
+
+json_bool json_object_has_embedded_nul(const struct json_object *jso)
+{
+	if (!jso)
+		return 0;
+	return jso->o_type & _json_type_embedded_nul;
 }
 
 void *json_object_get_userdata(json_object *jso)
@@ -560,7 +567,7 @@ void json_object_set_serializer(json_object *jso, json_object_to_json_string_fn 
 	if (to_string_func == NULL)
 	{
 		// Reset to the standard serialization function
-		switch (jso->o_type)
+		switch (jso->o_type & _json_type_mask)
 		{
 		case json_type_null: jso->_to_json_string = NULL; break;
 		case json_type_boolean:
@@ -871,7 +878,7 @@ json_bool json_object_get_boolean(const struct json_object *jso)
 {
 	if (!jso)
 		return 0;
-	switch (jso->o_type)
+	switch (jso->o_type & _json_type_mask)
 	{
 	case json_type_boolean: return JC_BOOL_C(jso)->c_boolean;
 	case json_type_int:
@@ -882,7 +889,8 @@ json_bool json_object_get_boolean(const struct json_object *jso)
 		default: json_abort("invalid cint_type");
 		}
 	case json_type_double: return (JC_DOUBLE_C(jso)->c_double != 0);
-	case json_type_string: return (JC_STRING_C(jso)->len != 0);
+	case json_type_string:
+		return (JC_STRING_C(jso)->len != 0);
 	default: return 0;
 	}
 }
@@ -940,7 +948,7 @@ int32_t json_object_get_int(const struct json_object *jso)
 				cint64 = (int64_t)jsoint->cint.c_uint64;
 		}
 	}
-	else if (o_type == json_type_string)
+	else if (o_type == json_type_string) // _json_type_embedded_nul specifically excluded here
 	{
 		/*
 		 * Parse strings into 64-bit numbers, then use the
@@ -1060,7 +1068,7 @@ int64_t json_object_get_int64(const struct json_object *jso)
 		}
 		return (int64_t)JC_DOUBLE_C(jso)->c_double;
 	case json_type_boolean: return JC_BOOL_C(jso)->c_boolean;
-	case json_type_string:
+	case json_type_string:  // _json_type_embedded_nul specifically excluded here
 		if (json_parse_int64(get_string_component(jso), &cint) == 0)
 			return cint;
 		/* FALLTHRU */
@@ -1114,7 +1122,7 @@ uint64_t json_object_get_uint64(const struct json_object *jso)
 		}
 		return (uint64_t)JC_DOUBLE_C(jso)->c_double;
 	case json_type_boolean: return JC_BOOL_C(jso)->c_boolean;
-	case json_type_string:
+	case json_type_string:  // _json_type_embedded_nul specifically excluded here
 		if (json_parse_uint64(get_string_component(jso), &cuint) == 0)
 			return cuint;
 		/* FALLTHRU */
@@ -1439,7 +1447,7 @@ double json_object_get_double(const struct json_object *jso)
 		default: json_abort("invalid cint_type");
 		}
 	case json_type_boolean: return JC_BOOL_C(jso)->c_boolean;
-	case json_type_string:
+	case json_type_string:  // _json_type_embedded_nul specifically excluded here
 	{
 		const char *cstr = get_string_component(jso);
 		const char *parse = cstr;
@@ -1546,10 +1554,14 @@ static void json_object_string_delete(struct json_object *jso)
 	json_object_generic_delete(jso);
 }
 
-static struct json_object *_json_object_new_string(const char *s, const size_t len)
+static struct json_object *_json_object_new_string(const char *s, const size_t len, int embedded_nul_indicator)
 {
 	size_t objsize;
 	struct json_object_string *jso;
+	json_type o_type = json_type_string;
+	const char *s_after_nul = s;
+	size_t trail_len = len;
+	char *dest_after_nul;
 
 	/*
 	 * Structures           Actual memory layout
@@ -1572,35 +1584,77 @@ static struct json_object *_json_object_new_string(const char *s, const size_t l
 		// so we can stuff a pointer into pdata :(
 		objsize += sizeof(void *) - len;
 
-	jso = (struct json_object_string *)json_object_new(json_type_string, objsize,
+	jso = (struct json_object_string *)json_object_new(o_type, objsize,
 	                                                   &json_object_string_to_json_string);
 
 	if (!jso)
 		return NULL;
 	jso->len = len;
-	memcpy(jso->c_string.idata, s, len);
-	// Cast below needed for Clang UB sanitizer
+
+	dest_after_nul = jso->c_string.idata;
+	if (embedded_nul_indicator == 0)
+	{
+		// First copy up to the first nul character, so we can
+		// detect whether to set the embedded nul flag.
+		dest_after_nul = memccpy(jso->c_string.idata, s, 0, len);
+		if (dest_after_nul == NULL)
+		{
+			// No nul char present
+			trail_len = 0;
+			embedded_nul_indicator = -1;
+		}
+		else
+		{
+			// We stopped before the indicated end, so
+			// we must have hit an embedded nul character.
+			trail_len -= (dest_after_nul - jso->c_string.idata);
+			embedded_nul_indicator = 1;
+		}
+	}
+	if (trail_len > 0)
+	{
+		// Copy bytes after the first nul bytes
+		memcpy(dest_after_nul, s_after_nul, trail_len);
+	}
+	if (embedded_nul_indicator > 0)
+		jso->base.o_type |= _json_type_embedded_nul;
+
+	// Guarantee that it is nul terminated
 	((char *)jso->c_string.idata)[len] = '\0';
 	return &jso->base;
 }
 
 struct json_object *json_object_new_string(const char *s)
 {
-	return _json_object_new_string(s, strlen(s));
+	return _json_object_new_string(s, strlen(s), 0);
 }
 
 struct json_object *json_object_new_string_len(const char *s, const int len)
 {
-	return _json_object_new_string(s, len);
+	return _json_object_new_string(s, len, -1);
+}
+
+struct json_object *json_object_new_bytes(const char *s, const int len, int has_embedded_nul)
+{
+	return _json_object_new_string(s, len, has_embedded_nul);
 }
 
 const char *json_object_get_string(struct json_object *jso)
 {
 	if (!jso)
 		return NULL;
+	if (jso->o_type & _json_type_embedded_nul)
+	{
+		// C asciiz string functions can't handle embedded nul
+		// characters.  Return NULL instead of an effectively
+		// truncated value.
+		// See also json_object_get_bytes(), below
+		return NULL;
+	}
 	switch (jso->o_type)
 	{
-	case json_type_string: return get_string_component(jso);
+	case json_type_string:
+		return get_string_component(jso);
 	default: return json_object_to_json_string(jso);
 	}
 }
@@ -1611,23 +1665,38 @@ static inline ssize_t _json_object_get_string_len(const struct json_object_strin
 	len = jso->len;
 	return (len < 0) ? -(ssize_t)len : len;
 }
+
 int json_object_get_string_len(const struct json_object *jso)
 {
 	if (!jso)
 		return 0;
-	switch (jso->o_type)
+	switch (jso->o_type & _json_type_mask)
 	{
-	case json_type_string: return _json_object_get_string_len(JC_STRING_C(jso));
+	case json_type_string:
+ 		return _json_object_get_string_len(JC_STRING_C(jso));
 	default: return 0;
 	}
 }
 
-static int _json_object_set_string_len(json_object *jso, const char *s, size_t len)
+const char *json_object_get_bytes(const json_object *jso, size_t *lenp)
+{
+	if (!jso)
+		return 0;
+	switch (jso->o_type & _json_type_mask)
+	{
+	case json_type_string:
+		*lenp = _json_object_get_string_len(JC_STRING_C(jso));
+		return get_string_component(jso);
+	default: return 0;
+	}
+}
+
+static int _json_object_set_string_len(json_object *jso, const char *s, size_t len, json_bool has_embedded_nul)
 {
 	char *dstbuf;
 	ssize_t curlen;
 	ssize_t newlen;
-	if (jso == NULL || jso->o_type != json_type_string)
+	if (jso == NULL || (jso->o_type & _json_type_mask) != json_type_string)
 		return 0;
 
 	if (len >= INT_MAX - 1)
@@ -1677,6 +1746,7 @@ static int _json_object_set_string_len(json_object *jso, const char *s, size_t l
 	 * with json_object_set_string(jso, json_object_get_string(jso) + n),
 	 * so the ranges can overlap. */
 	memmove(dstbuf, (const void *)s, len);
+	jso->o_type = json_type_string | (has_embedded_nul ? _json_type_embedded_nul : 0);
 	dstbuf[len] = '\0';
 	JC_STRING(jso)->len = newlen;
 	return 1;
@@ -1684,12 +1754,13 @@ static int _json_object_set_string_len(json_object *jso, const char *s, size_t l
 
 int json_object_set_string(json_object *jso, const char *s)
 {
-	return _json_object_set_string_len(jso, s, strlen(s));
+	return _json_object_set_string_len(jso, s, strlen(s), 0);
 }
 
 int json_object_set_string_len(json_object *jso, const char *s, int len)
 {
-	return _json_object_set_string_len(jso, s, len);
+	json_bool has_embedded_nul = strnlen(s, len) < (unsigned int)len;
+	return _json_object_set_string_len(jso, s, len, has_embedded_nul);
 }
 
 /* json_object_array */
@@ -1903,10 +1974,10 @@ int json_object_equal(struct json_object *jso1, struct json_object *jso2)
 	if (!jso1 || !jso2)
 		return 0;
 
-	if (jso1->o_type != jso2->o_type)
+	if ((jso1->o_type & _json_type_mask) != (jso2->o_type & _json_type_mask))
 		return 0;
 
-	switch (jso1->o_type)
+	switch (jso1->o_type & _json_type_mask)
 	{
 	case json_type_boolean: return (JC_BOOL(jso1)->c_boolean == JC_BOOL(jso2)->c_boolean);
 
@@ -1991,7 +2062,7 @@ static int json_object_copy_serializer_data(struct json_object *src, struct json
 int json_c_shallow_copy_default(json_object *src, json_object *parent, const char *key,
                                 size_t index, json_object **dst)
 {
-	switch (src->o_type)
+	switch (src->o_type & _json_type_mask)
 	{
 	case json_type_boolean: *dst = json_object_new_boolean(JC_BOOL(src)->c_boolean); break;
 
@@ -2011,8 +2082,9 @@ int json_c_shallow_copy_default(json_object *src, json_object *parent, const cha
 		break;
 
 	case json_type_string:
-		*dst = json_object_new_string_len(get_string_component(src),
-		                                  _json_object_get_string_len(JC_STRING(src)));
+		*dst = json_object_new_bytes(get_string_component(src),
+		                             _json_object_get_string_len(JC_STRING(src)),
+		                             (src->o_type & _json_type_embedded_nul) != 0);
 		break;
 
 	case json_type_object: *dst = json_object_new_object(); break;

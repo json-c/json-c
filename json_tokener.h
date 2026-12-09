@@ -115,7 +115,9 @@ struct json_tokener
 	 */
 	enum json_tokener_error err;
 	unsigned int ucs_char, high_surrogate;
-	char quote_char;
+	// Note: char quote_char used to be here
+	unsigned char single_quote: 1;
+	unsigned char has_embedded_nul: 1;
 	struct json_tokener_srec *stack;
 	int flags;
 };
@@ -165,6 +167,18 @@ typedef struct json_tokener json_tokener;
  * @see json_tokener_set_flags()
  */
 #define JSON_TOKENER_ALLOW_TRAILING_CHARS 0x02
+
+/**
+ * Allow parsed string values (but not keys) to contain embdded nul characters
+ * This is *off* by default starting with json-c 0.20 so an error is generated
+ * at parsing instead of values unexpectedly appearing truncated when using
+ * standard C string functions.
+ *
+ * When set, json_object_get_string() will return NULL for any string value
+ * that contains nul characters.  Use json_object_get_string_len() instead.
+ * See also json_object_has_embedded_nul() 
+ */
+#define JSON_TOKENER_ALLOW_EMBEDDED_NUL 0x04
 
 /**
  * Cause json_tokener_parse_ex() to validate that input is UTF8.

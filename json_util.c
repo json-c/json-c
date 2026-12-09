@@ -54,6 +54,7 @@
 #include "debug.h"
 #include "json_inttypes.h"
 #include "json_object.h"
+#include "json_object_private.h"
 #include "json_tokener.h"
 #include "json_util.h"
 #include "printbuf.h"
@@ -324,7 +325,7 @@ static const char *json_type_name[] = {
 
 const char *json_type_to_name(enum json_type o_type)
 {
-	int o_type_int = (int)o_type;
+	int o_type_int = o_type & _json_type_mask;
 	if (o_type_int < 0 || o_type_int >= (int)NELEM(json_type_name))
 	{
 		_json_c_set_last_err("json_type_to_name: type %d is out of range [0,%u]\n", o_type,

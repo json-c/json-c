@@ -191,5 +191,8 @@ JSONC_0.19 {
 } JSONC_0.18;
 
 JSONC_0.20 {
-#  global:
+  global:
+    json_object_has_embedded_nul;
+    json_object_new_bytes;
+    json_object_get_bytes;
 } JSONC_0.19;
