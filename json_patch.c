@@ -204,6 +204,7 @@ static int json_patch_apply_add_replace(struct json_object **res,
                                         const char *path, int add, struct json_patch_error *patch_error)
 {
 	struct json_object *value;
+	struct json_object *value_copy = NULL;
 	int rc;
 
 	if (!json_object_object_get_ex(patch_elem, "value", &value)) {
@@ -216,12 +217,20 @@ static int json_patch_apply_add_replace(struct json_object **res,
 		return -1;
 	}
 
-	rc = json_pointer_set_with_cb(res, path, json_object_get(value),
+	/* Deep copy value so later operations or caller edits on the target
+	 * document do not mutate the patch input or alias nodes across
+	 * patch applications. */
+	if (value != NULL && json_object_deep_copy(value, &value_copy, NULL) < 0) {
+		_set_err(ENOMEM, "Unable to copy value referenced by 'value' field");
+		return -1;
+	}
+
+	rc = json_pointer_set_with_cb(res, path, value_copy,
 					    json_object_array_insert_idx_cb, 0, &add);
 	if (rc)
 	{
 		_set_err(errno, "Failed to set value at path referenced by 'path' field");
-		json_object_put(value);
+		json_object_put(value_copy);
 	}
 
 	return rc;

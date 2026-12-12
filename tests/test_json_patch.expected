@@ -213,3 +213,5 @@ Testing 'null from field must be rejected, not dereferenced', doc '{ "foo": "bar
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object 'from' field is not a string
 Testing 'null path field must be rejected, not dereferenced', doc '{ "foo": "bar" }' patch '[ { "op": "remove", "path": null } ]' : OK
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object 'path' field is not a string
+Testing add and replace deep copy isolation : OK
+Testing add shared value cycle prevention : OK
