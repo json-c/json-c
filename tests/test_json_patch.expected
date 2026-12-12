@@ -226,3 +226,7 @@ Testing 'from containing a NUL must not be truncated to a different member', doc
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object has invalid 'from' field (embedded nul)
 Testing 'op containing a NUL is not a valid op', doc '{ "foo": "bar" }' patch '[ { "op": "add\u0000x", "path": "\/baz", "value": 1 } ]' : OK
  => json_patch_apply failed as expected: ERRNO=EINVAL at patch idx 0: Patch object has invalid 'op' field (embedded nul)
+Testing add and replace deep copy isolation : OK
+Testing single-use json_patch_apply_free ownership transfer : OK
+Testing add shared value cycle prevention : OK
+Testing add nested shared value cycle prevention : OK

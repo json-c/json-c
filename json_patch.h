@@ -97,7 +97,7 @@ static inline int json_patch_apply_nofree(struct json_object *copy_from, struct 
 /**
  * @deprecated see json_patch_apply_free() instead
  */
-#define json_patch_apply json_patch_apply_slow
+#define json_patch_apply json_patch_apply_nofree
 
 #ifdef __cplusplus
 }
