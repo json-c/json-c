@@ -16,6 +16,7 @@ endif()
 
 set(CMAKE_C_FLAGS_RELEASE   "${CMAKE_C_FLAGS_RELEASE} -O2")
 
+set(CMAKE_CTEST_ARGUMENTS "--parallel;8")
 include(CTest)
 
 # Set some packaging variables.
