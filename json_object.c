@@ -1500,20 +1500,8 @@ double json_object_get_double(const struct json_object *jso)
 		errno = 0;
 		cdouble = strtod(parse, &errPtr);
 
-		/* if conversion stopped at the first character, return 0.0 */
-		if (errPtr == parse)
-		{
-			free(radixconv);
-			errno = EINVAL;
-			return 0.0;
-		}
-
-		/*
-		 * Check that the conversion terminated on something sensible
-		 *
-		 * For example, { "pay" : 123AB } would parse as 123.
-		 */
-		if (*errPtr != '\0')
+		/* Require the entire string, including any embedded NULs, to be consumed. */
+		if (errPtr == parse || errPtr - parse != json_object_get_string_len(jso))
 		{
 			free(radixconv);
 			errno = EINVAL;

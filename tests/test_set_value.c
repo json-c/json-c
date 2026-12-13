@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -120,6 +121,10 @@ int main(int argc, char **argv)
 	assert(json_object_get_double(tmp) == 12000.000000);
 	json_object_set_string(tmp, DOUBLE_STR);
 	assert(json_object_get_double(tmp) == 0.0);
+	json_object_set_string_len(tmp, "12.5\0x", 6);
+	errno = 0;
+	assert(json_object_get_double(tmp) == 0.0);
+	assert(errno == EINVAL);
 	json_object_set_string(tmp, DOUBLE_OVER);
 	assert(json_object_get_double(tmp) == 0.0);
 	json_object_set_string(tmp, DOUBLE_OVER_NEGATIVE);
