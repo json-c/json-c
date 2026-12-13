@@ -25,6 +25,7 @@ static void test_parse_from_fd_after_reset(void);
 static void test_read_nonexistant(void);
 #ifndef _WIN32
 static void test_read_closed(void);
+static void test_read_eintr(void);
 #endif
 
 static void test_write_to_file(void);
@@ -170,6 +171,9 @@ int main(int argc, char **argv)
 	#endif
 	test_write_to_file();
 	test_read_fd_equal(testdir);
+	#ifndef _WIN32
+	test_read_eintr();
+	#endif
 	return EXIT_SUCCESS;
 }
 
@@ -378,3 +382,68 @@ static void test_read_fd_equal(const char *testdir)
 	json_object_put(jso);
 	json_object_put(new_jso);
 }
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <time.h>
+
+static void eintr_handler(int sig)
+{
+	(void)sig;
+}
+
+/* A signal delivered while json_object_from_fd() is blocked in read()
+ * (handler installed without SA_RESTART) must not fail the read: the
+ * EINTR is retried and the JSON written afterwards is parsed.
+ */
+static void test_read_eintr(void)
+{
+	int p[2];
+	pid_t pid;
+	struct sigaction sa;
+	struct itimerval it;
+	json_object *jso;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = eintr_handler;
+	sa.sa_flags = 0; /* no SA_RESTART: read() returns EINTR */
+	assert(sigaction(SIGALRM, &sa, NULL) == 0);
+	assert(pipe(p) == 0);
+
+	pid = fork();
+	assert(pid >= 0);
+	if (pid == 0)
+	{
+		struct timespec ts = {0, 500 * 1000 * 1000};
+		const char *msg = "{\"a\": 42}";
+		close(p[0]);
+		nanosleep(&ts, NULL);
+		if (write(p[1], msg, strlen(msg)) < 0)
+			_exit(1);
+		close(p[1]);
+		_exit(0);
+	}
+	close(p[1]);
+
+	/* Fire SIGALRM well before the child writes, while read() blocks. */
+	memset(&it, 0, sizeof(it));
+	it.it_value.tv_usec = 100 * 1000;
+	assert(setitimer(ITIMER_REAL, &it, NULL) == 0);
+
+	jso = json_object_from_fd(p[0]);
+	close(p[0]);
+	assert(waitpid(pid, NULL, 0) == pid);
+
+	if (jso == NULL)
+	{
+		printf("FAIL: json_object_from_fd interrupted by signal: %s\n",
+		       json_util_get_last_err());
+		exit(EXIT_FAILURE);
+	}
+	printf("OK: json_object_from_fd survived EINTR, got: %s\n",
+	       json_object_to_json_string_ext(jso, JSON_C_TO_STRING_PLAIN));
+	json_object_put(jso);
+}
+#endif
