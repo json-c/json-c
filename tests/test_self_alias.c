@@ -12,7 +12,8 @@
  * applies to re-inserting an array element into its own slot via
  * json_object_array_put_idx(), and to re-adding an object member under its
  * own key via json_object_object_add().  These tests pin the no-op
- * behaviour for all three entry points.
+ * behaviour for all three entry points, plus rejection of adding an
+ * array to itself via the array entry points.
  */
 
 static int delete_was_called = 0;
@@ -67,6 +68,21 @@ int main(void)
 	assert(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN) != NULL);
 	json_object_put(root);
 	assert(delete_was_called);
+
+	/* 5. Adding an array to itself must be rejected, mirroring the
+	 * "trivial loop" check in json_object_object_add_ex().  Without it
+	 * the array contains itself and serialization recurses until the
+	 * stack overflows.
+	 */
+	root = json_object_new_array();
+	json_object_array_add(root, json_object_new_int(1));
+	assert(json_object_array_add(root, root) == -1);
+	assert(json_object_array_insert_idx(root, 0, root) == -1);
+	assert(json_object_array_put_idx(root, 0, root) == -1);
+	assert(json_object_array_length(root) == 1);
+	assert(json_object_get_int(json_object_array_get_idx(root, 0)) == 1);
+	assert(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN) != NULL);
+	json_object_put(root);
 
 	puts("PASS");
 	return 0;
