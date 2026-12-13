@@ -363,7 +363,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	return rc;
 }
 
-int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+static int _json_patch_apply_free(struct json_object *copy_from, struct json_object *patch,
                      struct json_object **base, struct json_patch_error *patch_error)
 {
 	size_t ii;
@@ -454,4 +454,26 @@ int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
 	}
 
 	return rc;
+}
+
+int json_patch_apply_free(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error)
+{
+	int rc = _json_patch_apply_free(copy_from, patch, base, patch_error);
+	/* Free the patch object, if it started with a _ref_count == 0 we
+	   will have stolen parts of it during an "add" op so it's not
+	   valid any more. */
+	json_object_put(patch);
+	return rc;
+}
+
+
+#undef json_patch_apply
+/* ABI compatibility with JSON_C_0.17 */
+JSON_EXPORT int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error);
+JSON_EXPORT int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error)
+{
+	return json_patch_apply_nofree(copy_from, patch, base, patch_error);
 }

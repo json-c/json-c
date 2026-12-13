@@ -195,6 +195,7 @@ JSONC_0.20 {
     json_object_get_bytes;
     json_object_has_embedded_nul;
     json_object_new_bytes;
+    json_patch_apply_free;
     json_tokener_is_parsing;
     json_tokener_parse_from_fd;
 } JSONC_0.19;
