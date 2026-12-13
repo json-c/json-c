@@ -1548,6 +1548,8 @@ struct json_object *json_tokener_parse_from_fd(json_tokener *tok, int fd, size_t
 			bytes_read = read(fd, tok->fd_pb->buf, tok->fd_pb->size);
 			if (bytes_read < 0)
 			{
+				if (errno == EINTR)
+					continue; /* interrupted by a signal, retry the read */
 				if (errno == EAGAIN || errno == EWOULDBLOCK)
 				{
 					// Non-blocking IO, tell the called to try again
