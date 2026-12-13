@@ -1891,18 +1891,27 @@ size_t json_object_array_length(const struct json_object *jso)
 int json_object_array_add(struct json_object *jso, struct json_object *val)
 {
 	assert(json_object_get_type(jso) == json_type_array);
+	// The caller must avoid creating loops in the object tree, but do a
+	// quick check anyway to make sure we're not creating a trivial loop,
+	// mirroring the check in json_object_object_add_ex().
+	if (jso == val)
+		return -1;
 	return array_list_add(JC_ARRAY(jso)->c_array, val);
 }
 
 int json_object_array_insert_idx(struct json_object *jso, size_t idx, struct json_object *val)
 {
 	assert(json_object_get_type(jso) == json_type_array);
+	if (jso == val)
+		return -1;
 	return array_list_insert_idx(JC_ARRAY(jso)->c_array, idx, val);
 }
 
 int json_object_array_put_idx(struct json_object *jso, size_t idx, struct json_object *val)
 {
 	assert(json_object_get_type(jso) == json_type_array);
+	if (jso == val)
+		return -1;
 	return array_list_put_idx(JC_ARRAY(jso)->c_array, idx, val);
 }
 
