@@ -47,8 +47,10 @@ int test_json_patch_op(struct json_object *jo)
 	}
 	fflush(stdout);
 	struct json_patch_error jperr;
+	json_object_get(patch);
+	json_object_object_del(jo, "patch"); // json_patch_apply_free will free it
 	if (error) {
-		assert(-1 == json_patch_apply(doc, patch, &res, &jperr));
+		assert(-1 == json_patch_apply_free(doc, patch, &res, &jperr));
 		assert(jperr.errno_code != 0);
 		if (error_s == NULL || strcmp(jperr.errmsg, error_s) != 0) {
 			printf("FAIL: wrong error [%s] but expected [%s]\n", jperr.errmsg, error_s);
@@ -62,7 +64,7 @@ int test_json_patch_op(struct json_object *jo)
 		}
 	} else {
 		int ret;
-		ret = json_patch_apply(doc, patch, &res, &jperr);
+		ret = json_patch_apply_free(doc, patch, &res, &jperr);
 		if (ret) {
 			fprintf(stderr, "FAIL: json_patch_apply() returned '%d'\n", ret);
 			fprintf(stderr, "Expected: %s\n", json_object_get_string(expected));

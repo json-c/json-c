@@ -54,6 +54,14 @@ struct json_patch_error {
  * If the patch is not correctly formatted, an error will
  * be returned.  The patch may not contain embedded nul characters.
  *
+ * The refcount of the patch object is _always_ decremented on return.
+ * Ownership of patch object and its children transfers to *base if
+ * the patch object refcount starts at 1.  Any refcount greater than 1
+ * in the patch object will cause a deep copy of any value objects used
+ * by "add" or "replace" operations.
+ * If you need your patch object to live beyond a single call, use
+ * json_patch_apply_nofree() or first call json_object_get(patch)
+ *
  * The json_object at *base will be modified in place.
  * Exactly one of *base or copy_from must be non-NULL.
  * If *base is NULL, a new copy of copy_from will allocated and populated
@@ -70,8 +78,26 @@ struct json_patch_error {
  *
  * @return negative if an error (or not found), or 0 if patch completely applied
  */
-JSON_EXPORT int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+JSON_EXPORT int json_patch_apply_free(struct json_object *copy_from, struct json_object *patch,
                                  struct json_object **base, struct json_patch_error *patch_error);
+
+
+/**
+ * Like json_patch_apply_free() but patch is not freed on return, and
+ * values added and replaced are copied from the patch object.
+ *
+ * @deprecated see json_patch_apply_free() instead
+ */
+static inline int json_patch_apply_nofree(struct json_object *copy_from, struct json_object *patch,
+                                 struct json_object **base, struct json_patch_error *patch_error)
+{
+	json_object_get(patch);
+	return json_patch_apply_free(copy_from, patch, base, patch_error);
+}
+/**
+ * @deprecated see json_patch_apply_free() instead
+ */
+#define json_patch_apply json_patch_apply_slow
 
 #ifdef __cplusplus
 }
