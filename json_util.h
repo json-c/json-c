@@ -34,15 +34,14 @@ extern "C" {
 
 /* utility functions */
 /**
- * Read the full contents of the given file, then convert it to a
- * json_object using json_tokener_parse().
+ * Read the given file through EOF and parse a JSON value.
  *
  * Returns NULL on failure.  See json_util_get_last_err() for details.
  */
 JSON_EXPORT struct json_object *json_object_from_file(const char *filename);
 
 /**
- * Create a JSON object from already opened file descriptor.
+ * Read an open file descriptor through EOF and parse a JSON value.
  *
  * This function can be helpful, when you opened the file already,
  * e.g. when you have a temp file.

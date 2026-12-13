@@ -29,7 +29,7 @@
 #include "json_inttypes.h"
 #include "json_object.h"
 #include "json_object_private.h"
-#include "json_tokener.h"
+#include "json_tokener_private.h"
 #include "json_util.h"
 #include "printbuf.h"
 #include "strdup_compat.h"
@@ -289,11 +289,12 @@ struct json_object *json_tokener_parse_verbose(const char *str, enum json_tokene
 /* PEEK_CHAR(dest, tok) macro:
  *   Peeks at the current char and stores it in dest.
  *   Returns 1 on success, sets tok->err and returns 0 if no more chars.
- *   Implicit inputs:  str, len, nBytesp vars
+ *   Implicit inputs:  str, len, nBytesp, finish_at_boundary vars
  */
 #define PEEK_CHAR(dest, tok)                                                 \
 	(((tok)->char_offset == len)                                         \
-	     ? (((tok)->depth == 0 && state == json_tokener_state_eatws &&   \
+	     ? ((finish_at_boundary && (tok)->depth == 0 &&                 \
+	         state == json_tokener_state_eatws &&                       \
 	         saved_state == json_tokener_state_finish)                   \
 	            ? (((tok)->err = json_tokener_success), 0)               \
 	            : (((tok)->err = json_tokener_continue), 0))             \
@@ -334,6 +335,12 @@ static locale_t c_numeric_locale = (locale_t)0;
 #endif /* HAVE_USELOCALE */
 
 struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *str, int len)
+{
+	return json_tokener_parse_ex_internal(tok, str, len, 1);
+}
+
+struct json_object *json_tokener_parse_ex_internal(struct json_tokener *tok, const char *str,
+                                                   int len, int finish_at_boundary)
 {
 	struct json_object *obj = NULL;
 	char c = '\1';
@@ -505,6 +512,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				state = json_tokener_state_number;
 				printbuf_reset(tok->pb);
 				tok->is_double = 0;
+				tok->st_pos = 0; /* whether an exponent has started */
 				goto redo_char;
 			default: tok->err = json_tokener_error_parse_unexpected; goto out;
 			}
@@ -985,38 +993,13 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			/* Advance until we change state */
 			const char *case_start = str;
 			int case_len = 0;
-			int is_exponent = 0;
+			int is_exponent = tok->st_pos;
 			int neg_sign_ok = 1;
 			int pos_sign_ok = 0;
 			if (printbuf_length(tok->pb) > 0)
 			{
-				/* We don't save all state from the previous incremental parse
-				   so we need to re-generate it based on the saved string so far.
-				 */
-				char *e_loc = strchr(tok->pb->buf, 'e');
-				if (!e_loc)
-					e_loc = strchr(tok->pb->buf, 'E');
-				if (e_loc)
-				{
-					char *last_saved_char =
-					    &tok->pb->buf[printbuf_length(tok->pb) - 1];
-					is_exponent = 1;
-					pos_sign_ok = neg_sign_ok = 1;
-					/* If the "e" isn't at the end, we can't start with a '-' */
-					if (e_loc != last_saved_char)
-					{
-						neg_sign_ok = 0;
-						pos_sign_ok = 0;
-					}
-					// else leave it set to 1, i.e. start of the new input
-				}
-				else
-				{
-					/* Any leading '-' is already in the saved text, so as in
-					   the loop below a sign can only follow a '.' here */
-					neg_sign_ok = pos_sign_ok =
-					    (tok->pb->buf[printbuf_length(tok->pb) - 1] == '.');
-				}
+				char last = tok->pb->buf[printbuf_length(tok->pb) - 1];
+				neg_sign_ok = pos_sign_ok = (last == '.' || last == 'e' || last == 'E');
 			}
 
 			while (c && ((c >= '0' && c <= '9') ||
@@ -1042,7 +1025,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					break;
 				case 'e': /* FALLTHRU */
 				case 'E':
-					is_exponent = 1;
+					tok->st_pos = is_exponent = 1;
 					tok->is_double = 1;
 					/* the exponent part can begin with a negative sign */
 					pos_sign_ok = neg_sign_ok = 1;
