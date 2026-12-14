@@ -98,12 +98,37 @@ int test_json_patch_using_file(const char *testdir, const char *filename)
 	int test_result = 0;
 
 	printf("Testing using file %s\n", filename);
-	json_object *jo = json_object_from_file(full_filename);
+	int fd = open(full_filename, O_RDONLY);
+	if (fd < 0)
+	{
+		fprintf(stderr, "FAIL: unable to open %s: %s\n", full_filename, strerror(errno));
+		return 1;
+	}
+	json_tokener *tok = json_tokener_new();
+	json_tokener_set_flags(tok, JSON_TOKENER_ALLOW_EMBEDDED_NUL);
+	json_object *jo = json_tokener_parse_from_fd(tok, fd, NULL);
 	if (!jo) {
 		fprintf(stderr, "FAIL: unable to open and parse %s: %s\n", full_filename, strerror(errno));
 		fprintf(stderr, "json_util_get_last_err()=%s\n", json_util_get_last_err());
 		return 1;
 	}
+
+	json_object *extra;
+	if ((extra = json_tokener_parse_from_fd(tok, fd, NULL)) != NULL)
+	{
+		fprintf(stderr, "FAIL: extra object read from %s: %s\n", full_filename, json_object_to_json_string(extra));
+		json_object_put(extra);
+		json_object_put(jo);
+		return 1;
+	}
+	enum json_tokener_error jerr = json_tokener_get_error(tok);
+    	if (jerr != json_tokener_success)
+	{
+		fprintf(stderr, "FAIL: got error after first object in %s: %s\n", full_filename, json_tokener_error_desc(jerr));
+		json_object_put(jo);
+		return 1;
+	}
+	json_tokener_free(tok);
 
 	for (ii = 0; ii < json_object_array_length(jo); ii++) {
 		struct json_object *jo1 = json_object_array_get_idx(jo, ii);
