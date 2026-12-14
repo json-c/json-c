@@ -85,18 +85,9 @@ struct json_object *json_object_from_fd(int fd)
 }
 struct json_object *json_object_from_fd_ex(int fd, int in_depth)
 {
-	struct printbuf *pb;
 	struct json_object *obj;
-	char buf[JSON_FILE_BUF_SIZE];
-	ssize_t ret;
 	int depth = JSON_TOKENER_DEFAULT_DEPTH;
 	json_tokener *tok;
-
-	if (!(pb = printbuf_new()))
-	{
-		_json_c_set_last_err("json_object_from_fd_ex: printbuf_new failed\n");
-		return NULL;
-	}
 
 	if (in_depth != -1)
 		depth = in_depth;
@@ -106,40 +97,11 @@ struct json_object *json_object_from_fd_ex(int fd, int in_depth)
 		_json_c_set_last_err(
 		    "json_object_from_fd_ex: unable to allocate json_tokener(depth=%d): %s\n",
 		    depth, strerror(errno));
-		printbuf_free(pb);
 		return NULL;
 	}
-
-	while ((ret = read(fd, buf, sizeof(buf))) > 0)
-	{
-		if (printbuf_memappend(pb, buf, ret) < 0)
-		{
-#if JSON_FILE_BUF_SIZE > INT_MAX
-#error "Can't append more than INT_MAX bytes at a time"
-#endif
-			_json_c_set_last_err(
-		    	"json_object_from_fd_ex: failed to printbuf_memappend after reading %d+%d bytes: %s", printbuf_length(pb), (int)ret, strerror(errno));
-			json_tokener_free(tok);
-			printbuf_free(pb);
-			return NULL;
-		}
-	}
-	if (ret < 0)
-	{
-		_json_c_set_last_err("json_object_from_fd_ex: error reading fd %d: %s\n", fd,
-		                     strerror(errno));
-		json_tokener_free(tok);
-		printbuf_free(pb);
-		return NULL;
-	}
-
-	obj = json_tokener_parse_ex(tok, pb->buf, printbuf_length(pb) + 1);
-	if (obj == NULL)
-		_json_c_set_last_err("json_tokener_parse_ex failed: %s\n",
-		                     json_tokener_error_desc(json_tokener_get_error(tok)));
+	obj = json_tokener_parse_from_fd(tok, fd, NULL);
 
 	json_tokener_free(tok);
-	printbuf_free(pb);
 	return obj;
 }
 

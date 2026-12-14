@@ -37,12 +37,22 @@ extern "C" {
  * Read the full contents of the given file, then convert it to a
  * json_object using json_tokener_parse().
  *
+ * Caution: this read bytes from the file until at most ONE json object
+ * is parsed, or an error occurs.  Bytes beyond that first object are
+ * likely to be read, but will be ignored.
+ * Use json_tokener_parse_from_fd() instead.
+ *
  * Returns NULL on failure.  See json_util_get_last_err() for details.
  */
 JSON_EXPORT struct json_object *json_object_from_file(const char *filename);
 
 /**
- * Create a JSON object from already opened file descriptor.
+ * Create a single JSON object from already opened file descriptor.
+ *
+ * Caution: this read bytes from the file until at most ONE json object
+ * is parsed, or an error occurs.  Bytes beyond that first object are
+ * likely to be read, but will be ignored.
+ * Prefer json_tokener_parse_from_fd() instead.
  *
  * This function can be helpful, when you opened the file already,
  * e.g. when you have a temp file.
@@ -60,6 +70,8 @@ JSON_EXPORT struct json_object *json_object_from_fd_ex(int fd, int depth);
 /**
  * Create a JSON object from an already opened file descriptor, using
  * the default maximum object depth. (JSON_TOKENER_DEFAULT_DEPTH)
+ *
+ * Prefer json_tokener_parse_from_fd() instead.
  *
  * See json_object_from_fd_ex() for details.
  */

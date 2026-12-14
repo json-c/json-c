@@ -41,7 +41,8 @@ enum json_tokener_error
 	json_tokener_error_parse_comment,
 	json_tokener_error_parse_utf8_string,
 	json_tokener_error_size,   /* A string longer than INT32_MAX was passed as input */
-	json_tokener_error_memory  /* Failed to allocate memory */
+	json_tokener_error_memory, /* Failed to allocate memory */
+	json_tokener_error_io,     /* I/O operation failed */
 };
 
 /**
@@ -104,7 +105,8 @@ struct json_tokener
 	 * @deprecated Do not access any of these fields outside of json_tokener.c
 	 */
 	char *str;
-	struct printbuf *pb;
+	struct printbuf *pb; // Scratch storage saved across parse calls to
+                             // support incremental parsing.
 	int max_depth, depth, is_double, st_pos;
 	/**
 	 * @deprecated See json_tokener_get_parse_end() instead.
@@ -118,8 +120,14 @@ struct json_tokener
 	// Note: char quote_char used to be here
 	unsigned char single_quote: 1;
 	unsigned char has_embedded_nul: 1;
+	unsigned char read_returned_eof : 1;
 	struct json_tokener_srec *stack;
 	int flags;
+
+	/**
+	 * @deprecated internal use by json_tokener_parse_from_fd()
+	 */
+	struct printbuf *fd_pb;
 };
 
 /**
@@ -336,6 +344,38 @@ if (json_tokener_get_parse_end(tok) < stringlen)
  */
 JSON_EXPORT struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *str,
                                                       int len);
+
+/**
+ * Parse the next object from the file descriptor fd.
+ *
+ * If a complete object is not yet parsed, returns NULL,
+ * json_tokener_get_error(tok) indicates json_tokener_continue and errno will
+ * be set to EAGAIN.  This generally requires the file descriptor to be
+ * set to non-blocking I/O.
+ *
+ * Will likely read bytes beyond the end of the object returned, if any.
+ * Call this function again to parse another object starting from those
+ * bytes, and it will continue reading from the fd as needed.
+ *
+ * At EOF it returns NULL, and json_tokener_get_error() returns json_tokener_success.
+ *
+ * Errors reading from the fd are returned as json_tokener_error_io, with
+ * errno left as read() returned it.
+ *
+ * Any other errors are returned as usual, see json_tokener_parse_ex()
+ *
+ * @param tok                a json_tokener previously allocated with json_tokener_new()
+ * @param fd                 an open file descriptor
+ * @param total_bytes_parsed if provided, will be updated with the number of bytes parsed
+ */
+JSON_EXPORT struct json_object *json_tokener_parse_from_fd(json_tokener *tok, int fd, size_t *total_bytes_parsed);
+
+/**
+ * Return true (1) if the tokener is in the middle of parsing something,
+ * false if it's in between parsing a json_object, which may be after
+ * parsing just skipped whitespace.
+ */
+JSON_EXPORT json_bool json_tokener_is_parsing(json_tokener *tok);
 
 #ifdef __cplusplus
 }
