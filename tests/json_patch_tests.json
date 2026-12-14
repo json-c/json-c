@@ -793,19 +793,19 @@
     { "comment": "path containing a NUL must not be truncated to a different member",
        "doc": {"foo": "bar", "baz": 1},
        "patch": [{"op": "remove", "path": "/foo\u0000x"}],
-       "error": "a path with an embedded NUL should fail rather than act on /foo"
+       "error": "Patch object has invalid 'path' field (embedded nul)"
     },
 
     { "comment": "from containing a NUL must not be truncated to a different member",
        "doc": {"foo": "bar"},
        "patch": [{"op": "move", "from": "/foo\u0000x", "path": "/baz"}],
-       "error": "a from with an embedded NUL should fail rather than act on /foo"
+       "error": "Patch object has invalid 'from' field (embedded nul)"
     },
 
     { "comment": "op containing a NUL is not a valid op",
        "doc": {"foo": "bar"},
        "patch": [{"op": "add\u0000x", "path": "/baz", "value": 1}],
-       "error": "an op with an embedded NUL should fail rather than run as add"
+       "error": "Patch object has invalid 'op' field (embedded nul)"
     }
 
 ]

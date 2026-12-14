@@ -40,7 +40,10 @@ int main(void)
 	}
 	json_object_put(string);
 
-	struct json_object *parsed_str = json_tokener_parse(expected);
+	struct json_tokener *tok;
+	tok = json_tokener_new();
+	json_tokener_set_flags(tok, JSON_TOKENER_ALLOW_EMBEDDED_NUL);
+	struct json_object *parsed_str = json_tokener_parse_ex(tok, expected, -1);
 	if (parsed_str)
 	{
 		int parsed_len = json_object_get_string_len(parsed_str);
@@ -68,5 +71,6 @@ int main(void)
 	{
 		puts("ERROR: failed to parse");
 	}
+	json_tokener_free(tok);
 	return retval;
 }
