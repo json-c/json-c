@@ -280,7 +280,11 @@ int json_parse_uint64(const char *buf, uint64_t *retval)
 	       *buf == '\r')
 		buf++;
 	if (*buf == '-')
-		return 1; /* error: uint cannot be negative */
+	{
+		/* error: uint cannot be negative */
+		errno = EINVAL;
+		return 1;
+	}
 
 	val = strtoull(buf, &end, 10);
 	if (end != buf)
