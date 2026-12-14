@@ -125,7 +125,7 @@ run_output_test()
 	# shellcheck disable=SC3043
 	local err=0
 	if [ "$exitval" -ne "$EXPECTED_EXITVAL" ] ; then
-		echo "ERROR: \"${TEST_COMMAND} $*\" exited with incorrect exit status: $err != $EXPECTED_EXITVAL" 1>&2
+		echo "ERROR: \"${TEST_COMMAND} $*\" exited with incorrect exit status: $exitval != $EXPECTED_EXITVAL" 1>&2
 		err=1
 	fi
 

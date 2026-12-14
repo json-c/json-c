@@ -1,2 +1,2 @@
 Successfully parsed object from stdin
-Failed at offset 71: unexpected end of data
+Failed at offset 71: unexpected end of data: char=0xe2
