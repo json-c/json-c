@@ -8,32 +8,24 @@ if test -z "$srcdir"; then
 fi
 . "$srcdir/test-defs.sh"
 
-set -x -v
+#set -x -v
 
 printf '%s' '"tenant=blue;note=CANARY_STACK_WINDOW_2026;status=ok"' > file1.dat
-(printf '"' ; printf 'A%.0s' $(seq 1 16) ; echo 'e2'  | xxd -r -p) > file2.dat
+(printf '"' ; printf 'A%.0s' $(seq 1 16) ; echo '00e2'  | xxd -r -p) > file2.dat
 
 TESTNAME="${0##*/}"
 TESTNAME="${TESTNAME%.test}"
-( cat file1.dat ; cat file2.dat ) | run_output_test -o "${TESTNAME}" --exit 1 ../apps/json_parse -u -N -n -
+echo "Testing file with string followed by incomplete string..."
+( cat file1.dat ; cat file2.dat ) | run_output_test -o "${TESTNAME}.1" --exit 1 ../apps/json_parse -u -N -n -
 _err=$?
 
-printf '{' | "${top_builddir}/../apps/json_parse" -N -n - > /dev/null 2>&1
-if test $? -eq 0; then
-	echo "ERROR: json_parse accepted incomplete input" 1>&2
-	_err=1
-fi
+echo "Testing incomplete object on stdin..."
+printf '{' | run_output_test -o "${TESTNAME}.2" --exit 1 ../apps/json_parse -N -n - || _err=1
 
-printf '123' | "${top_builddir}/../apps/json_parse" -N -n - > /dev/null 2>&1
-if test $? -ne 0; then
-	echo "ERROR: json_parse rejected valid EOF-terminated scalar input" 1>&2
-	_err=1
-fi
+echo "Testing number on stdin..."
+printf '123' | run_output_test -o "${TESTNAME}.3" ../apps/json_parse -N -n - || _err=1
 
-"${top_builddir}/../apps/json_parse" -N -n - <&- > /dev/null 2>&1
-if test $? -eq 0; then
-	echo "ERROR: json_parse returned success after read failure" 1>&2
-	_err=1
-fi
+echo "Testing bad file descriptor..."
+run_output_test -o "${TESTNAME}.4" --exit 1 ../apps/json_parse -N -n - <&- || _err=1
 
 exit $_err
