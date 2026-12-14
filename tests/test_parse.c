@@ -276,6 +276,12 @@ struct incremental_step
     {"/* hello\"foo\"", -1, -1, json_tokener_continue, 1, 0},
     {"/* hello*\"foo\"", -1, -1, json_tokener_continue, 1, 0},
     {"// hello\"foo\"", -1, -1, json_tokener_continue, 1, 0},
+    /* A block comment ends at the first "*\/", however many '*' come before it */
+    {"/** hello **/{}", -1, -1, json_tokener_success, 1, 0},
+    {"[1 /****/ ]", -1, -1, json_tokener_success, 1, 0},
+    {"[1 /* x **/ ] */ ]", -1, 14, json_tokener_success, 1, 0},
+    {"/* hello **", -1, -1, json_tokener_continue, 0, 0},
+    {"/{}", -1, -1, json_tokener_success, 1, 0},
 
     /*  Check a basic incremental parse */
     {"{ \"foo", -1, -1, json_tokener_continue, 0, 0},

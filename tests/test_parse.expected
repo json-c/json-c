@@ -103,6 +103,11 @@ json_tokener_parse_ex(tok, / hello     ,   8) ... OK: got correct error: expecte
 json_tokener_parse_ex(tok, /* hello"foo",  13) ... OK: got correct error: continue
 json_tokener_parse_ex(tok, /* hello*"foo",  14) ... OK: got correct error: continue
 json_tokener_parse_ex(tok, // hello"foo",  13) ... OK: got correct error: continue
+json_tokener_parse_ex(tok, /** hello **/{},  15) ... OK: got object of type [object]: { }
+json_tokener_parse_ex(tok, [1 /****/ ] ,  11) ... OK: got object of type [array]: [ 1 ]
+json_tokener_parse_ex(tok, [1 /* x **/ ] */ ],  18) ... OK: got object of type [array]: [ 1 ]
+json_tokener_parse_ex(tok, /* hello ** ,  11) ... OK: got correct error: continue
+json_tokener_parse_ex(tok, /{}         ,   3) ... OK: got object of type [object]: { }
 json_tokener_parse_ex(tok, { "foo      ,   6) ... OK: got correct error: continue
 json_tokener_parse_ex(tok, ": {"bar    ,   8) ... OK: got correct error: continue
 json_tokener_parse_ex(tok, ":13}}      ,   6) ... OK: got object of type [object]: { "foo": { "bar": 13 } }
@@ -422,5 +427,5 @@ json_tokener_parse_ex(tok, {"":1}     ,   7) ... OK: got correct error: invalid
 json_tokener_parse_ex(tok, {"":1}     ,   7) ... OK: got correct error: invalid string sequence
 json_tokener_parse_ex(tok, {"":1}     ,   7) ... OK: got correct error: invalid string sequence
 json_tokener_parse_ex(tok, {"":1}     ,   7) ... OK: got correct error: invalid string sequence
-End Incremental Tests OK=326 ERROR=0
+End Incremental Tests OK=331 ERROR=0
 ==================================
