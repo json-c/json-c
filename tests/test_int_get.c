@@ -72,6 +72,9 @@ int main(int argc, char **argv)
 	CHECK_GET_UINT64(N_U64(UINT64_MAX), UINT64_MAX && errno == 0);
 	CHECK_GET_UINT64(N_U64(-1),         UINT64_MAX && errno == 0);
 	CHECK_GET_UINT64(N_STR(U64_OUT_S),  UINT64_MAX && errno == ERANGE);
+	// A negative number in a string has no uint64 conversion
+	CHECK_GET_UINT64(N_STR("-5"),       0          && errno == EINVAL);
+	CHECK_GET_UINT64(N_STR("\t-5"),     0          && errno == EINVAL);
 	CHECK_GET_UINT64(N_DBL(INFINITY),   UINT64_MAX && errno == ERANGE);
 	CHECK_GET_UINT64(N_DBL(-INFINITY),  0          && errno == ERANGE);
 	CHECK_GET_UINT64(N_DBL(NAN),        0          && errno == EINVAL);
