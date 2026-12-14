@@ -74,6 +74,42 @@ static void user_delete_test(struct json_object *jso, void *userdata_in)
 	userdata->p[8191] = 'x';
 	free(userdata->p);
 }
+
+#define SERIALIZE_DEPTH_PROBE 3000
+
+static void test_serialize_depth_guard(void)
+{
+	json_object *root;
+	json_object *cur;
+	json_object *next;
+	const char *res;
+	int i;
+
+	root = json_object_new_array();
+	cur = root;
+	for (i = 0; i < SERIALIZE_DEPTH_PROBE; i++)
+	{
+		next = json_object_new_array();
+		json_object_array_add(cur, next);
+		cur = next;
+	}
+	res = json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN);
+	printf("Serialized depth %d: %s\n", SERIALIZE_DEPTH_PROBE, (res == NULL) ? "no" : "yes");
+	json_object_put(root);
+
+	root = json_object_new_array();
+	cur = root;
+	for (i = 0; i < 100; i++)
+	{
+		next = json_object_new_array();
+		json_object_array_add(cur, next);
+		cur = next;
+	}
+	res = json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN);
+	printf("Serialized depth 100: %s\n", (res == NULL) ? "no" : "yes");
+	json_object_put(root);
+}
+
 static void test_nesting_with_user_delete(void)
 {
 	json_object *jso;
@@ -126,6 +162,8 @@ int main(int argc, char **argv)
 	MC_SET_DEBUG(1);
 
 	test_deep_nesting_put(str);
+
+	test_serialize_depth_guard();
 
 	if (0) // TODO: make json_object_to_json_string non-recursive
 		test_deep_nesting_tostring(str);

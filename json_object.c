@@ -37,6 +37,8 @@
 #include "snprintf_compat.h"
 #include "strdup_compat.h"
 
+#define JSON_C_MAX_SERIALIZE_DEPTH 2048
+
 /* Avoid ctype.h and locale overhead */
 #define is_plain_digit(c) ((c) >= '0' && (c) <= '9')
 
@@ -648,6 +650,9 @@ static int json_object_object_to_json_string(struct json_object *jso, struct pri
 {
 	int had_children = 0;
 	struct json_object_iter iter;
+
+	if (level >= JSON_C_MAX_SERIALIZE_DEPTH)
+		return -1;
 
 	printbuf_strappend(pb, "{" /*}*/);
 	json_object_object_foreachC(jso, iter)
@@ -1692,6 +1697,9 @@ static int json_object_array_to_json_string(struct json_object *jso, struct prin
 {
 	int had_children = 0;
 	size_t ii, array_len;
+
+	if (level >= JSON_C_MAX_SERIALIZE_DEPTH)
+		return -1;
 
 	printbuf_strappend(pb, "[");
 	array_len = json_object_array_length(jso);
