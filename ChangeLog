@@ -15,10 +15,14 @@ New features
 ** json_object_get_string() now returns NULL when nul bytes are present,
    use json_object_get_bytes() to access these values.
 * json_patch: now produces an error if "op", "from" or "to" contain nul.
+* Add json_tokener_parse_from_fd(), use this instead of json_object_from_fd().
+* Add json_tokener_is_parsing().
 
 Significant changes and bug fixes
 ---------------------------------
 * none yet
+* json_object_from_fd() and json_object_from_file() now won't always read
+   until EOF.
 
 
 0.19 (up to commit 3c1cf2b, 2026-06-27)

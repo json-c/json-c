@@ -24,6 +24,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if HAVE_UNISTD_H
+#include <unistd.h>
+#endif
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <io.h>
+#include <windows.h>
+#endif /* defined(_WIN32) */
+
+#if !defined(HAVE_OPEN) && defined(_WIN32)
+#define read _read
+#endif
 
 #include "debug.h"
 #include "json_inttypes.h"
@@ -33,6 +48,7 @@
 #include "json_util.h"
 #include "printbuf.h"
 #include "strdup_compat.h"
+#include "strerror_override.h"
 
 #ifdef HAVE_LOCALE_H
 #include <locale.h>
@@ -117,7 +133,8 @@ static const char *json_tokener_errors[] = {
 	"expected comment",
 	"invalid utf-8 string",
 	"buffer size overflow",
-	"out of memory"
+	"out of memory",
+	"I/O error"
 };
 /* clang-format on */
 
@@ -198,6 +215,8 @@ void json_tokener_free(struct json_tokener *tok)
 	json_tokener_reset(tok);
 	if (tok->pb)
 		printbuf_free(tok->pb);
+	if (tok->fd_pb)
+		printbuf_free(tok->fd_pb);
 	free(tok->stack);
 	free(tok);
 }
@@ -224,6 +243,9 @@ void json_tokener_reset(struct json_tokener *tok)
 	tok->err = json_tokener_success;
 	tok->high_surrogate = 0;
 	tok->flags &= ~JSON_TOKENER_UTF8_STATE_MASK;
+	if (tok->fd_pb)
+		printbuf_reset(tok->fd_pb);
+	tok->read_returned_eof = 0;
 }
 
 struct json_object *json_tokener_parse(const char *str)
@@ -1504,6 +1526,131 @@ out:
 	         tok->char_offset);
 	return NULL;
 }
+
+json_bool json_tokener_is_parsing(json_tokener *tok)
+{
+	return (tok->depth > 0) || (state != json_tokener_state_eatws) || (saved_state != json_tokener_state_start);
+}
+
+struct json_object *json_tokener_parse_from_fd(json_tokener *tok, int fd, size_t *total_bytes_parsed)
+{
+	if (!tok->fd_pb)
+	{
+		if (!(tok->fd_pb = printbuf_new()))
+		{
+			_json_c_set_last_err("json_tokener_parse_from_fd: printbuf_new failed\n");
+			tok->err = json_tokener_error_memory;
+			return NULL;
+		}
+		printbuf_memset(tok->fd_pb, 0, 0, JSON_FILE_BUF_SIZE); // XXX just want to resize
+		printbuf_reset(tok->fd_pb);
+	}
+
+	while (1)
+	{
+		int prev_char_offset;
+		int bytes_available;
+		json_object *obj;
+
+		if (printbuf_length(tok->fd_pb) == 0 && !tok->read_returned_eof)
+		{
+			// No bytes in our buffer, and fd isn't at eof yet, so read more
+
+			ssize_t bytes_read;
+			bytes_read = read(fd, tok->fd_pb->buf, tok->fd_pb->size);
+			if (bytes_read < 0)
+			{
+				if (errno == EAGAIN || errno == EWOULDBLOCK)
+				{
+					// Non-blocking IO, tell the called to try again
+					errno = EAGAIN;
+					tok->err = json_tokener_continue;
+				}
+				else
+				{
+					// Some other error, return a failure
+					int saved_errno = errno;
+					_json_c_set_last_err("json_object_from_fd_ex: error reading fd %d: %s\n", fd,
+							     strerror(saved_errno));
+					tok->err = json_tokener_error_io;
+					errno = saved_errno;
+				}
+				return NULL;
+			}
+
+			if (bytes_read == 0)
+				tok->read_returned_eof = 1;
+			tok->fd_pb->bpos = bytes_read;
+		}
+
+		// Now, we're guaranteed either some bytes in the fd_pb buffer
+		// (which might be from a previous call), or the fd is at eof.
+
+		prev_char_offset = tok->char_offset;
+		bytes_available = printbuf_length(tok->fd_pb) - prev_char_offset;
+		obj = NULL;
+		tok->err = json_tokener_continue;
+		if (bytes_available == 0 && json_tokener_is_parsing(tok))
+		{
+			// At eof, pass one more nul byte so top level numbers are parsed properly
+			printbuf_reset(tok->fd_pb);
+			bytes_available = 1; // printbuf guarantees a terminating \0
+		}
+		if (bytes_available > 0)
+		{
+			obj = json_tokener_parse_ex(tok, tok->fd_pb->buf + prev_char_offset, bytes_available);
+			if (total_bytes_parsed)
+				*total_bytes_parsed += tok->char_offset;
+			tok->char_offset += prev_char_offset;
+		}
+		if (obj != NULL)
+		{
+			// Complete parse, return the json_object
+
+			if (tok->char_offset == printbuf_length(tok->fd_pb))
+			{
+				// Used all the bytes, get more on the next call
+				printbuf_reset(tok->fd_pb);
+				tok->char_offset = 0;
+			}
+			// else, parse the remaining bytes in fd_pb on the next call
+
+			return obj;
+		}
+
+		if (tok->err == json_tokener_continue)
+		{
+			// all bytes read so far have been consumed
+			printbuf_reset(tok->fd_pb);
+			tok->char_offset = 0;
+			if (!tok->read_returned_eof)
+				// The fd isn't at eof yet, try to read some more bytes
+				continue;
+
+			// Are we in the middle of parsing something (other than whitespace)?
+			if (!json_tokener_is_parsing(tok))
+			{
+				// Nope, all done!
+				tok->err = json_tokener_success;
+				return NULL;
+			}
+			else
+			{
+				// Yes, but out of input
+				tok->err = json_tokener_error_parse_eof;
+			}
+		}
+		// else, use any other error as-is
+
+		// char_offset will be the offset in tok->fd_pb->buf that failed
+		_json_c_set_last_err("json_tokener_parse_ex failed: %s\n",
+				     json_tokener_error_desc(json_tokener_get_error(tok)));
+		return NULL;
+	}
+
+	return NULL;
+}
+
 
 static json_bool json_tokener_validate_utf8(const char c, unsigned int *nBytes)
 {

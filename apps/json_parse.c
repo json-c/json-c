@@ -70,8 +70,6 @@ static void showmem(void)
 static int parseit(int fd, int (*callback)(struct json_object *))
 {
 	struct json_object *obj;
-	char buf[32768];
-	ssize_t ret;
 	int depth = JSON_TOKENER_DEFAULT_DEPTH;
 	json_tokener *tok;
 
@@ -97,76 +95,43 @@ static int parseit(int fd, int (*callback)(struct json_object *))
 		json_tokener_set_flags(tok, tokener_flags);
 	}
 
-	// XXX push this into some kind of json_tokener_parse_fd API?
-	//  json_object_from_fd isn't flexible enough, and mirroring
-	//   everything you can do with a tokener into json_util.c seems
-	//   like the wrong approach.
-	size_t total_read = 0;
-	while ((ret = read(fd, buf, sizeof(buf))) > 0)
+	size_t total_bytes_parsed = 0;
+
+	while ((obj = json_tokener_parse_from_fd(tok, fd, &total_bytes_parsed)) != NULL || json_tokener_get_error(tok) == json_tokener_continue)
 	{
-		size_t retu = (size_t)ret;  // We know it's positive
-		total_read += retu;
-		size_t start_pos = 0;
-		while (start_pos != retu)
+		if (!obj)
+			continue;
+		int cb_ret = callback(obj);
+		json_object_put(obj);
+		if (cb_ret != 0)
 		{
-			obj = json_tokener_parse_ex(tok, &buf[start_pos], retu - start_pos);
-			enum json_tokener_error jerr = json_tokener_get_error(tok);
-			size_t parse_end = json_tokener_get_parse_end(tok);
-			if (obj == NULL && jerr != json_tokener_continue)
-			{
-				const char *aterr = (start_pos + parse_end < retu) ?
-					&buf[start_pos + parse_end] : "";
-				fflush(stdout);
-				size_t fail_offset = total_read - retu + start_pos + parse_end;
-				fprintf(stderr, "Failed at offset %lu: %s: char=0x%02x\n", (unsigned long)fail_offset,
-				        json_tokener_error_desc(jerr), (unsigned char)aterr[0]);
-				json_tokener_free(tok);
-				return 1;
-			}
-			if (obj != NULL)
-			{
-				int cb_ret = callback(obj);
-				json_object_put(obj);
-				if (cb_ret != 0)
-				{
-					json_tokener_free(tok);
-					return 1;
-				}
-			}
-			start_pos += json_tokener_get_parse_end(tok);
-			assert(start_pos <= retu);
+			json_tokener_free(tok);
+			return 1;
 		}
 	}
-	if (ret < 0)
+	enum json_tokener_error jerr = json_tokener_get_error(tok);
+	if (jerr == json_tokener_success)
+	{
+		json_tokener_free(tok);
+		return 0;
+	}
+
+	if (jerr == json_tokener_error_io)
 	{
 		fprintf(stderr, "error reading fd %d: %s\n", fd, strerror(errno));
 		json_tokener_free(tok);
 		return 1;
 	}
-	if (json_tokener_get_error(tok) == json_tokener_continue)
-	{
-		obj = json_tokener_parse_ex(tok, "", 1);
-		if (obj != NULL)
-		{
-			int cb_ret = callback(obj);
-			json_object_put(obj);
-			if (cb_ret != 0)
-			{
-				json_tokener_free(tok);
-				return 1;
-			}
-		}
-		if (json_tokener_get_error(tok) != json_tokener_success)
-		{
-			fprintf(stderr, "Failed at offset %lu: unexpected end of data\n",
-			        (unsigned long)total_read);
-			json_tokener_free(tok);
-			return 1;
-		}
-	}
 
+	size_t parse_end = json_tokener_get_parse_end(tok);
+	const char *start_pos = tok->fd_pb->buf;  // TODO: json-c internal use only
+	const char *aterr = (parse_end < (size_t)printbuf_length(tok->fd_pb)) ?
+		&start_pos[parse_end] : "";
+	fflush(stdout);
+	fprintf(stderr, "Failed at offset %lu: %s: char=0x%02x\n", (unsigned long)total_bytes_parsed,
+		json_tokener_error_desc(jerr), (unsigned char)aterr[0]);
 	json_tokener_free(tok);
-	return 0;
+	return 1;
 }
 
 static int showobj(struct json_object *new_obj)
