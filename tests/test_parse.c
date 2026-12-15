@@ -276,6 +276,9 @@ struct incremental_step
     {"/* hello\"foo\"", -1, -1, json_tokener_continue, 1, 0},
     {"/* hello*\"foo\"", -1, -1, json_tokener_continue, 1, 0},
     {"// hello\"foo\"", -1, -1, json_tokener_continue, 1, 0},
+    /* A NUL inside an open container is unexpected end of data, not success */
+    {"[0//\x00", 5, 5, json_tokener_error_parse_eof, 1, 0},
+    {"[0/*\x00", 5, 5, json_tokener_error_parse_eof, 1, 0},
     /* A block comment ends at the first "*\/", however many '*' come before it */
     {"/** hello **/{}", -1, -1, json_tokener_success, 1, 0},
     {"[1 /****/ ]", -1, -1, json_tokener_success, 1, 0},
