@@ -1,10 +1,11 @@
 
 0.20 (future release)
 ========================================
-Deprecated and removed features:
+Deprecated, removed, or potentially incompatible features:
 --------------------------------
-* struct json_tokener has changed size due to internal field changes.
+* struct json_tokener has increased in size due to internal field changes.
   quote_char has been removed, and other fields have been added.
+* struct lh_table has increased in size due to internal field changes.
 
 New features
 ------------
