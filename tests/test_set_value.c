@@ -81,6 +81,29 @@ int main(int argc, char **argv)
 	json_object_set_string(tmp, HUGE);
 
 	json_object_put(tmp);
+
+	// Set a value that is a suffix of the current one, so the source
+	// overlaps the destination, for both the inline and the heap buffer.
+	tmp = json_object_new_string(MID);
+	json_object_set_string(tmp, json_object_get_string(tmp) + 2);
+	assert(strcmp(json_object_get_string(tmp), MID + 2) == 0);
+	json_object_set_string(tmp, HUGE);
+	json_object_set_string(tmp, json_object_get_string(tmp) + 2);
+	assert(strcmp(json_object_get_string(tmp), HUGE + 2) == 0);
+	json_object_set_string_len(tmp, json_object_get_string(tmp) + 1, 5);
+	assert(strcmp(json_object_get_string(tmp), "tring") == 0);
+	// A longer value that starts inside the current heap buffer: the
+	// buffer is replaced, so it must not be freed before the copy.
+	json_object_set_string(tmp, HUGE);
+	json_object_set_string_len(tmp, json_object_get_string(tmp), (int)strlen(HUGE) + 1);
+	assert(memcmp(json_object_get_string(tmp), HUGE, strlen(HUGE) + 1) == 0);
+	assert(json_object_get_string_len(tmp) == (int)strlen(HUGE) + 1);
+	json_object_put(tmp);
+	// The same for a longer value that starts inside the inline buffer.
+	tmp = json_object_new_string(SHORT);
+	json_object_set_string_len(tmp, json_object_get_string(tmp), (int)strlen(SHORT) + 1);
+	assert(memcmp(json_object_get_string(tmp), SHORT, strlen(SHORT) + 1) == 0);
+	json_object_put(tmp);
 	printf("STRING PASSED\n");
 
 #define STR "STR"
