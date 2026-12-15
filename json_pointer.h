@@ -72,6 +72,8 @@ JSON_EXPORT int json_pointer_getf(struct json_object *obj, struct json_object **
  * case, where the entire JSON object would be replaced by 'value'.
  * In the case of the "" path, the object at '*obj' will have it's refcount
  * decremented with 'json_object_put()' and the 'value' object will be assigned to it.
+ * If 'value' is '*obj' itself, that reference is only released when it is not
+ * the last one (see json_object_object_add()).
  *
  * For other cases (JSON sub-objects) ownership of 'value' will be transferred into
  * '*obj' via 'json_object_object_add()' & 'json_object_array_put_idx()', so the

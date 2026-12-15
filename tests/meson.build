@@ -39,6 +39,7 @@ test_cases = [
   ['test_printbuf', 'test_printbuf.expected'],
   ['test_set_serializer', 'test_set_serializer.expected'],
   ['test_set_value', 'test_set_value.expected'],
+  ['test_self_alias', 'test_self_alias.expected'],
   ['test_strerror', 'test_strerror.expected'],
   ['test_util_file', 'test_util_file.expected'],
   ['test_visit', 'test_visit.expected'],

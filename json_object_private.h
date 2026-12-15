@@ -101,6 +101,11 @@ struct json_object_string
 
 void _json_c_set_last_err(const char *err_fmt, ...);
 
+/* Release the reference a caller handed over for a slot that already holds
+ * jso, unless it is the last reference (i.e. the caller never had one).
+ */
+void _json_object_put_self_alias(struct json_object *jso);
+
 extern const char *json_hex_chars;
 
 #ifdef __cplusplus

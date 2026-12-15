@@ -393,6 +393,14 @@ JSON_C_CONST_FUNCTION(JSON_EXPORT size_t json_c_object_sizeof(void));
  * Any previous object stored under `key` in `obj` will have its refcount
  * decremented, and be freed normally if that drops to zero.
  *
+ * If `val` is the object already stored under `key`, it stays in place and
+ * the reference handed over by the caller is released.  As a safeguard
+ * against callers that pass a borrowed pointer (e.g. straight from
+ * json_object_object_get()), the reference is kept when it is the only one
+ * left, so that the stored value is not freed.  A borrowed pointer to a value
+ * that has other references (e.g. one also stored elsewhere) still loses one
+ * of them, so always pass a reference you own.
+ *
  * @param obj the json_object instance
  * @param key the object field name (a private copy will be duplicated)
  * @param val a json_object or NULL member to associate with the given field
@@ -612,6 +620,9 @@ JSON_EXPORT int json_object_array_add(struct json_object *obj, struct json_objec
  * to an added object you must wrap the passed object with json_object_get
  *
  * The reference count of a replaced object will be decremented.
+ * If `val` is the object already stored at `idx`, it stays in place and the
+ * reference handed over by the caller is released, unless it is the only
+ * one left (see json_object_object_add()).
  *
  * The array size will be automatically be expanded to the size of the
  * index if the index is larger than the current size.
