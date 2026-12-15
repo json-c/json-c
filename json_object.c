@@ -1657,10 +1657,14 @@ static int _json_object_set_string_len(json_object *jso, const char *s, size_t l
 		dstbuf = (char *)malloc(len + 1);
 		if (dstbuf == NULL)
 			return 0;
+		/* Copy before freeing the old buffer, which s may point into. */
+		memcpy(dstbuf, (const void *)s, len);
+		dstbuf[len] = '\0';
 		if (JC_STRING(jso)->len < 0)
 			free(JC_STRING(jso)->c_string.pdata);
 		JC_STRING(jso)->c_string.pdata = dstbuf;
-		newlen = -(ssize_t)len;
+		JC_STRING(jso)->len = -(ssize_t)len;
+		return 1;
 	}
 	else if (JC_STRING(jso)->len < 0)
 	{
@@ -1669,7 +1673,10 @@ static int _json_object_set_string_len(json_object *jso, const char *s, size_t l
 		newlen = -(ssize_t)len;
 	}
 
-	memcpy(dstbuf, (const void *)s, len);
+	/* s may point into the current value, e.g. when stripping a prefix
+	 * with json_object_set_string(jso, json_object_get_string(jso) + n),
+	 * so the ranges can overlap. */
+	memmove(dstbuf, (const void *)s, len);
 	dstbuf[len] = '\0';
 	JC_STRING(jso)->len = newlen;
 	return 1;
