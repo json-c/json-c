@@ -1,0 +1,19 @@
+#!/bin/sh
+
+# test_serialize_oom doesn't work well with valgrind
+# disable it unless explicitly asked for
+USE_VALGRIND=${USE_VALGRIND-0}
+
+# Common definitions
+if test -z "$srcdir"; then
+    srcdir="${0%/*}"
+    test "$srcdir" = "$0" && srcdir=.
+    test -z "$srcdir" && srcdir=.
+fi
+. "$srcdir/test-defs.sh"
+
+filename=$(basename "$0")
+filename="${filename%.*}"
+
+run_output_test "$filename"
+exit $?
