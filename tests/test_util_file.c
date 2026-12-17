@@ -1,28 +1,22 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "strerror_override.h"
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <io.h>
-#include <windows.h>
-#endif /* defined(_WIN32) */
 #include <fcntl.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if HAVE_UNISTD_H
-#include <unistd.h>
-#endif /* HAVE_UNISTD_H */
 #include <assert.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
+#include "snprintf_compat.h"
+#include "strerror_override.h"
+#include "unistd_compat.h"
+
 #include "json.h"
 #include "json_util.h"
-#include "snprintf_compat.h"
 
 static void test_read_valid_with_fd(const char *testdir);
 static void test_read_valid_nested_with_fd(const char *testdir);
