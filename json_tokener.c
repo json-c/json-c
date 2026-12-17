@@ -1439,14 +1439,14 @@ out:
 	if (tok->flags & JSON_TOKENER_VALIDATE_UTF8)
 	{
 		/* Only a sequence cut off by the end of this chunk may be
-		 * finished by the next call; anything else is truncated.
+		 * finished by the next call.  A sequence cut short anywhere
+		 * else was already rejected by PEEK_CHAR() on the byte after
+		 * it, so one still open here was started by the byte that
+		 * stopped the parse (e.g. the first byte after a complete
+		 * value), which was peeked at but not consumed.
 		 */
 		if (tok->err != json_tokener_continue)
-		{
-			if (nBytes != 0)
-				tok->err = json_tokener_error_parse_utf8_string;
 			nBytes = 0;
-		}
 		tok->flags = (tok->flags & ~JSON_TOKENER_UTF8_STATE_MASK) |
 		             (int)(nBytes << JSON_TOKENER_UTF8_STATE_SHIFT);
 	}

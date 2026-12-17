@@ -694,6 +694,13 @@ struct incremental_step
     // char in object
     {"\x7b\x22\x31\x81\x22\x3a\x31\x7d", -1, 3, json_tokener_error_parse_utf8_string, 1,
      JSON_TOKENER_VALIDATE_UTF8},
+    // a valid multi-byte char right after a value is not part of it
+    {"\x5b\x31\x5d\xc3\xa9", -1, 3, json_tokener_success, 1, JSON_TOKENER_VALIDATE_UTF8},
+    {"\x22\x61\x22\x20\xe2\x82\xac", -1, 4, json_tokener_success, 1, JSON_TOKENER_VALIDATE_UTF8},
+    {"\x5b\x31\x5d\xc3\xa9", -1, 3, json_tokener_error_parse_unexpected, 1,
+     JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8},
+    // nor is it a utf-8 error where it is an unexpected char
+    {"\x5b\xc3\xa9\x5d", -1, 1, json_tokener_error_parse_unexpected, 1, JSON_TOKENER_VALIDATE_UTF8},
 
     // Note, current asciiz APIs can't parse \x00, skip it
     { "\"0\x01\x02\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f" \
