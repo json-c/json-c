@@ -9,14 +9,16 @@
  *
  */
 
-#include "random_seed.h"
 #include "config.h"
-#include "strerror_override.h"
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef HAVE_BSD_STDLIB_H
 #include <bsd/stdlib.h>
 #endif
+
+#include "strerror_override.h"
+
+#include "random_seed.h"
 
 #define DEBUG_SEED(s)
 
@@ -211,11 +213,9 @@ static int get_getrandom_seed(int *seed)
 
 #include <fcntl.h>
 #include <string.h>
-#if HAVE_UNISTD_H
-#include <unistd.h>
-#endif /* HAVE_UNISTD_H */
 #include <stdlib.h>
 #include <sys/stat.h>
+#include "unistd_compat.h"
 
 static const char *dev_random_file = "/dev/urandom";
 

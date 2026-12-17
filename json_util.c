@@ -33,23 +33,8 @@
 #include <fcntl.h>
 #endif /* HAVE_FCNTL_H */
 
-#ifdef HAVE_UNISTD_H
-#include <unistd.h>
-#endif /* HAVE_UNISTD_H */
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <io.h>
-#include <windows.h>
-#endif /* defined(_WIN32) */
-
-#if !defined(HAVE_OPEN) && defined(_WIN32)
-#define open _open
-#endif
-
 #include "snprintf_compat.h"
+#include "unistd_compat.h"
 
 #include "debug.h"
 #include "json_inttypes.h"

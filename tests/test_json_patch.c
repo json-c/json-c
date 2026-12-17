@@ -11,8 +11,10 @@
 #include <sys/stat.h>
 
 #include "config.h"
-#include "json.h"
+#include "unistd_compat.h"
 #include "snprintf_compat.h"
+
+#include "json.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 256

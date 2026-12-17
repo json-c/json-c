@@ -24,21 +24,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if HAVE_UNISTD_H
-#include <unistd.h>
-#endif
 
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <io.h>
-#include <windows.h>
-#endif /* defined(_WIN32) */
-
-#if !defined(HAVE_OPEN) && defined(_WIN32)
-#define read _read
-#endif
+#include "strdup_compat.h"
+#include "strerror_override.h"
+#include "unistd_compat.h"
 
 #include "debug.h"
 #include "json_inttypes.h"
@@ -47,8 +36,6 @@
 #include "json_tokener.h"
 #include "json_util.h"
 #include "printbuf.h"
-#include "strdup_compat.h"
-#include "strerror_override.h"
 
 #ifdef HAVE_LOCALE_H
 #include <locale.h>
