@@ -633,19 +633,33 @@ const char *json_object_to_json_string(struct json_object *jso)
 	return json_object_to_json_string_ext(jso, JSON_C_TO_STRING_SPACED);
 }
 
-static void indent(struct printbuf *pb, int level, int flags)
+/* Append a string literal to a printbuf, reporting a failure instead of
+ * silently dropping it: a missing structural character (a brace, a quote,
+ * a separator) would turn the serialized document into malformed JSON while
+ * the serializer still reported success.
+ */
+#define printbuf_strappend_checked(pb, str)             \
+	do {                                            \
+		if (printbuf_strappend(pb, str) < 0)    \
+		{                                       \
+			return -1;                      \
+		}                                       \
+	} while (0)
+
+static int indent(struct printbuf *pb, int level, int flags)
 {
 	if (flags & JSON_C_TO_STRING_PRETTY)
 	{
 		if (flags & JSON_C_TO_STRING_PRETTY_TAB)
 		{
-			printbuf_memset(pb, -1, '\t', level);
+			return printbuf_memset(pb, -1, '\t', level);
 		}
 		else
 		{
-			printbuf_memset(pb, -1, ' ', level * 2);
+			return printbuf_memset(pb, -1, ' ', level * 2);
 		}
 	}
+	return 0;
 }
 
 /* json_object_object */
@@ -656,48 +670,50 @@ static int json_object_object_to_json_string(struct json_object *jso, struct pri
 	int had_children = 0;
 	struct json_object_iter iter;
 
-	printbuf_strappend(pb, "{" /*}*/);
+	printbuf_strappend_checked(pb, "{" /*}*/);
 	json_object_object_foreachC(jso, iter)
 	{
 		if (had_children)
 		{
-			printbuf_strappend(pb, ",");
+			printbuf_strappend_checked(pb, ",");
 		}
 		if (flags & JSON_C_TO_STRING_PRETTY)
-			printbuf_strappend(pb, "\n");
+			printbuf_strappend_checked(pb, "\n");
 		had_children = 1;
 		if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-			printbuf_strappend(pb, " ");
-		indent(pb, level + 1, flags);
+			printbuf_strappend_checked(pb, " ");
+		if (indent(pb, level + 1, flags) < 0)
+			return -1;
 		if (flags & JSON_C_TO_STRING_COLOR)
-			printbuf_strappend(pb, ANSI_COLOR_FG_BLUE);
+			printbuf_strappend_checked(pb, ANSI_COLOR_FG_BLUE);
 
-		printbuf_strappend(pb, "\"");
+		printbuf_strappend_checked(pb, "\"");
 		if (json_escape_str(pb, iter.key, strlen(iter.key), flags) < 0)
 			return -1;
-		printbuf_strappend(pb, "\"");
+		printbuf_strappend_checked(pb, "\"");
 
 		if (flags & JSON_C_TO_STRING_COLOR)
-			printbuf_strappend(pb, ANSI_COLOR_RESET);
+			printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
 
 		if (flags & JSON_C_TO_STRING_SPACED)
-			printbuf_strappend(pb, ": ");
+			printbuf_strappend_checked(pb, ": ");
 		else
-			printbuf_strappend(pb, ":");
+			printbuf_strappend_checked(pb, ":");
 
 		if (iter.val == NULL) {
 			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend(pb, ANSI_COLOR_FG_MAGENTA);
-			printbuf_strappend(pb, "null");
+				printbuf_strappend_checked(pb, ANSI_COLOR_FG_MAGENTA);
+			printbuf_strappend_checked(pb, "null");
 			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend(pb, ANSI_COLOR_RESET);
+				printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
 		} else if (iter.val->_to_json_string(iter.val, pb, level + 1, flags) < 0)
 			return -1;
 	}
 	if ((flags & JSON_C_TO_STRING_PRETTY) && had_children)
 	{
-		printbuf_strappend(pb, "\n");
-		indent(pb, level, flags);
+		printbuf_strappend_checked(pb, "\n");
+		if (indent(pb, level, flags) < 0)
+			return -1;
 	}
 	if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
 		return printbuf_strappend(pb, /*{*/ " }");
@@ -854,7 +870,7 @@ static int json_object_boolean_to_json_string(struct json_object *jso, struct pr
 	int ret;
 
 	if (flags & JSON_C_TO_STRING_COLOR)
-		printbuf_strappend(pb, ANSI_COLOR_FG_MAGENTA);
+		printbuf_strappend_checked(pb, ANSI_COLOR_FG_MAGENTA);
 
 	if (JC_BOOL(jso)->c_boolean)
 		ret = printbuf_strappend(pb, "true");
@@ -1537,13 +1553,13 @@ static int json_object_string_to_json_string(struct json_object *jso, struct pri
 {
 	ssize_t len = JC_STRING(jso)->len;
 	if (flags & JSON_C_TO_STRING_COLOR)
-		printbuf_strappend(pb, ANSI_COLOR_FG_GREEN);
-	printbuf_strappend(pb, "\"");
+		printbuf_strappend_checked(pb, ANSI_COLOR_FG_GREEN);
+	printbuf_strappend_checked(pb, "\"");
 	if (json_escape_str(pb, get_string_component(jso), len < 0 ? -(ssize_t)len : len, flags) < 0)
 		return -1;
-	printbuf_strappend(pb, "\"");
+	printbuf_strappend_checked(pb, "\"");
 	if (flags & JSON_C_TO_STRING_COLOR)
-		printbuf_strappend(pb, ANSI_COLOR_RESET);
+		printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
 	return 0;
 }
 
@@ -1771,37 +1787,39 @@ static int json_object_array_to_json_string(struct json_object *jso, struct prin
 	int had_children = 0;
 	size_t ii, array_len;
 
-	printbuf_strappend(pb, "[");
+	printbuf_strappend_checked(pb, "[");
 	array_len = json_object_array_length(jso);
 	for (ii = 0; ii < array_len; ii++)
 	{
 		struct json_object *val;
 		if (had_children)
 		{
-			printbuf_strappend(pb, ",");
+			printbuf_strappend_checked(pb, ",");
 		}
 		if (flags & JSON_C_TO_STRING_PRETTY)
-			printbuf_strappend(pb, "\n");
+			printbuf_strappend_checked(pb, "\n");
 		had_children = 1;
 		if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-			printbuf_strappend(pb, " ");
-		indent(pb, level + 1, flags);
+			printbuf_strappend_checked(pb, " ");
+		if (indent(pb, level + 1, flags) < 0)
+			return -1;
 		val = json_object_array_get_idx(jso, ii);
 		if (val == NULL) {
 
 			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend(pb, ANSI_COLOR_FG_MAGENTA);
-			printbuf_strappend(pb, "null");
+				printbuf_strappend_checked(pb, ANSI_COLOR_FG_MAGENTA);
+			printbuf_strappend_checked(pb, "null");
 			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend(pb, ANSI_COLOR_RESET);
+				printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
 
 		} else if (val->_to_json_string(val, pb, level + 1, flags) < 0)
 			return -1;
 	}
 	if ((flags & JSON_C_TO_STRING_PRETTY) && had_children)
 	{
-		printbuf_strappend(pb, "\n");
-		indent(pb, level, flags);
+		printbuf_strappend_checked(pb, "\n");
+		if (indent(pb, level, flags) < 0)
+			return -1;
 	}
 
 	if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))

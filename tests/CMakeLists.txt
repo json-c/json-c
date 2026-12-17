@@ -41,10 +41,11 @@ set(ALL_TEST_NAMES
     test_visit
     test_object_iterator)
 
-# test_tokener_oom replaces the C runtime allocator to inject allocation
-# failures; only build it where that is reliable (not Windows, not macOS).
+# test_tokener_oom and test_serialize_oom replace the C runtime allocator to
+# inject allocation failures; only build them where that is reliable (not
+# Windows, not macOS).
 if (NOT WIN32 AND NOT APPLE)
-    set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_tokener_oom)
+    set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_tokener_oom test_serialize_oom)
 endif()
 
 if (UNIX)

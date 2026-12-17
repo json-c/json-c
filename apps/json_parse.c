@@ -148,6 +148,11 @@ static int showobj(struct json_object *new_obj)
 	{
 		const char *output;
 		output = json_object_to_json_string_ext(new_obj, formatted_output | color);
+		if (output == NULL)
+		{
+			fprintf(stderr, "%s: Failed to serialize object\n", fname);
+			return 1;
+		}
 		printf("%s\n", output);
 	}
 
