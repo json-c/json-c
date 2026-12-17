@@ -36,6 +36,7 @@ set(ALL_TEST_NAMES
     test_set_serializer
     test_set_value
     test_self_alias
+    test_table_resize
     test_strerror
     test_util_file
     test_visit

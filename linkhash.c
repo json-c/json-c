@@ -557,7 +557,13 @@ int lh_table_resize(struct lh_table *t, int new_size)
 	}
 	free(t->table);
 	t->table = new_t->table;
-	t->size = new_size;
+	/* The rehash above may have grown new_t further (a nested resize), so
+	 * record the size of the array we are actually keeping, not the one that
+	 * was asked for: with a stale, smaller size, lookups probe only the first
+	 * t->size slots and silently miss every entry beyond them, and later
+	 * inserts then add duplicate keys because the lookup misses.
+	 */
+	t->size = new_t->size;
 	t->deleted = 0;
 	t->head = new_t->head;
 	t->tail = new_t->tail;
