@@ -684,6 +684,7 @@ int lh_table_delete_entry(struct lh_table *t, struct lh_entry *e)
 {
 	/* CAW: fixed to be 64bit nice, still need the crazy negative case... */
 	ptrdiff_t n = (ptrdiff_t)(e - t->table);
+	struct lh_entry detached;
 
 	assert(n >= 0 && n < t->size);
 
@@ -695,9 +696,13 @@ int lh_table_delete_entry(struct lh_table *t, struct lh_entry *e)
 
 	if (t->table[n].k == LH_EMPTY || t->table[n].k == LH_FREED)
 		return -1;
+
+	/* Unlink the entry and mark its slot free before releasing the key and
+	 * value: the free callback can run a delete callback, or drop the last
+	 * reference of a reference cycle, that frees this table, and a second
+	 * pass over it must not see this entry again. */
+	detached = t->table[n];
 	t->count--;
-	if (t->free_fn)
-		t->free_fn(e);
 	t->table[n].v = NULL;
 	t->table[n].k = LH_FREED;
 	t->deleted++;
@@ -721,6 +726,9 @@ int lh_table_delete_entry(struct lh_table *t, struct lh_entry *e)
 		t->table[n].next->prev = t->table[n].prev;
 	}
 	t->table[n].next = t->table[n].prev = NULL;
+
+	if (t->free_fn)
+		t->free_fn(&detached);
 	return 0;
 }
 

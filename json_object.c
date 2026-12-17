@@ -783,9 +783,13 @@ int json_object_object_add_ex(struct json_object *jso, const char *const key,
 	existing_value = (json_object *)lh_entry_v(existing_entry);
 	if (existing_value == val)
 		return 0; /* re-adding the value already stored is a no-op */
+	/* Store the new value before releasing the old one: putting it can run
+	 * a delete callback, or drop the last reference of a reference cycle,
+	 * that frees this very object and its table, and the entry must not be
+	 * touched after that. */
+	lh_entry_set_val(existing_entry, val);
 	if (existing_value)
 		json_object_put(existing_value);
-	lh_entry_set_val(existing_entry, val);
 	return 0;
 }
 

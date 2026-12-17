@@ -152,14 +152,21 @@ int array_list_insert_idx(struct array_list *arr, size_t idx, void *data)
 //static inline int _array_list_put_idx(struct array_list *arr, size_t idx, void *data)
 int array_list_put_idx(struct array_list *arr, size_t idx, void *data)
 {
+	void *old = NULL;
+	array_list_free_fn *free_fn = arr->free_fn;
+
 	if (idx > SIZE_T_MAX - 1)
 		return -1;
 	if (array_list_expand_internal(arr, idx + 1))
 		return -1;
 	if (idx < arr->length && arr->array[idx] == data)
 		return 0; /* re-inserting the same element is a no-op */
-	if (idx < arr->length && arr->array[idx])
-		arr->free_fn(arr->array[idx]);
+	if (idx < arr->length)
+		old = arr->array[idx];
+	/* Store the new element before releasing the old one: releasing it can
+	 * run a delete callback, or drop the last reference of a reference
+	 * cycle, that frees this array, and no slot may be touched after
+	 * that. */
 	arr->array[idx] = data;
 	if (idx > arr->length)
 	{
@@ -174,6 +181,8 @@ int array_list_put_idx(struct array_list *arr, size_t idx, void *data)
 	}
 	if (arr->length <= idx)
 		arr->length = idx + 1;
+	if (old)
+		free_fn(old);
 	return 0;
 }
 
@@ -219,6 +228,9 @@ size_t array_list_length(struct array_list *arr)
 int array_list_del_idx(struct array_list *arr, size_t idx, size_t count)
 {
 	size_t i, stop;
+	array_list_free_fn *free_fn = arr->free_fn;
+	void *detached_buf[8];
+	void **detached = detached_buf;
 
 	/* Avoid overflow in calculation with large indices. */
 	if (idx > SIZE_T_MAX - count)
@@ -226,14 +238,27 @@ int array_list_del_idx(struct array_list *arr, size_t idx, size_t count)
 	stop = idx + count;
 	if (idx >= arr->length || stop > arr->length)
 		return -1;
-	for (i = idx; i < stop; ++i)
+	if (count > sizeof(detached_buf) / sizeof(detached_buf[0]))
 	{
-		// Because put_idx can skip entries, we need to check if
-		// there's actually anything in each slot we're erasing.
-		if (arr->array[i])
-			arr->free_fn(arr->array[i]);
+		detached = (void **)malloc(count * sizeof(void *));
+		if (detached == NULL)
+			return -1;
 	}
+	/* Move the tail over the removed slots before releasing anything:
+	 * releasing an element can run a delete callback, or drop the last
+	 * reference of a reference cycle, that frees this array, so the array
+	 * must not be touched afterwards. */
+	memcpy(detached, arr->array + idx, count * sizeof(void *));
 	memmove(arr->array + idx, arr->array + stop, (arr->length - stop) * sizeof(void *));
 	arr->length -= count;
+	// Because put_idx can skip entries, we need to check if
+	// there's actually anything in each slot we're erasing.
+	for (i = 0; i < count; ++i)
+	{
+		if (detached[i])
+			free_fn(detached[i]);
+	}
+	if (detached != detached_buf)
+		free(detached);
 	return 0;
 }

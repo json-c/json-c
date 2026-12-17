@@ -19,6 +19,7 @@ set(ALL_TEST_NAMES
     testReplaceExisting
     test_cast
     test_charcase
+    test_container_release
     test_compare
     test_deep_copy
     test_deep_nesting
