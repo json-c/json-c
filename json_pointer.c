@@ -342,8 +342,10 @@ int json_pointer_set_with_cb(struct json_object **obj, const char *path,
 
 	if (path[0] == '\0')
 	{
-		if (value != *obj) /* replacing the document with itself is a no-op */
+		if (value != *obj)
 			json_object_put(*obj);
+		else /* replacing the document with itself keeps it in place */
+			_json_object_put_self_alias(value);
 		*obj = value;
 		return 0;
 	}
@@ -418,8 +420,10 @@ int json_pointer_setf(struct json_object **obj, struct json_object *value, const
 	if (path_copy[0] == '\0')
 	{
 		rc = 0;
-		if (value != *obj) /* replacing the document with itself is a no-op */
+		if (value != *obj)
 			json_object_put(*obj);
+		else /* replacing the document with itself keeps it in place */
+			_json_object_put_self_alias(value);
 		*obj = value;
 		goto out;
 	}

@@ -488,6 +488,23 @@ int json_object_put(struct json_object *jso)
 	return 1;
 }
 
+void _json_object_put_self_alias(struct json_object *jso)
+{
+	/* jso is being stored into a slot that already holds it, so the slot
+	 * keeps its own reference.  A caller that follows the ownership rules
+	 * handed over a reference of its own (e.g. via json_object_get()), so
+	 * release that one.  If the slot's reference is the only one left, the
+	 * caller cannot have owned one: keep it, or the value would be freed
+	 * behind the slot.
+	 *
+	 * This is a heuristic: a caller that passes a borrowed pointer to a
+	 * value that has other references (e.g. one also stored elsewhere)
+	 * still loses one of those references, as in json-c 0.19 and earlier.
+	 */
+	if (jso && jso->_ref_count > 1)
+		json_object_put(jso);
+}
+
 /* generic object construction and destruction parts */
 
 static void json_object_generic_delete(struct json_object *jso)
@@ -805,7 +822,11 @@ int json_object_object_add_ex(struct json_object *jso, const char *const key,
 	}
 	existing_value = (json_object *)lh_entry_v(existing_entry);
 	if (existing_value == val)
-		return 0; /* re-adding the value already stored is a no-op */
+	{
+		/* re-adding the value already stored keeps it in place */
+		_json_object_put_self_alias(val);
+		return 0;
+	}
 	if (existing_value)
 		json_object_put(existing_value);
 	lh_entry_set_val(existing_entry, val);
@@ -1911,6 +1932,13 @@ int json_object_array_insert_idx(struct json_object *jso, size_t idx, struct jso
 int json_object_array_put_idx(struct json_object *jso, size_t idx, struct json_object *val)
 {
 	assert(json_object_get_type(jso) == json_type_array);
+	if (val != NULL && idx < json_object_array_length(jso) &&
+	    json_object_array_get_idx(jso, idx) == val)
+	{
+		/* re-inserting the element already stored keeps it in place */
+		_json_object_put_self_alias(val);
+		return 0;
+	}
 	return array_list_put_idx(JC_ARRAY(jso)->c_array, idx, val);
 }
 
