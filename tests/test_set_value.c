@@ -86,10 +86,10 @@ int main(int argc, char **argv)
 	// overlaps the destination, for both the inline and the heap buffer.
 	tmp = json_object_new_string(MID);
 	json_object_set_string(tmp, json_object_get_string(tmp) + 2);
-	assert(strcmp(json_object_get_string(tmp), MID + 2) == 0);
+	assert(strcmp(json_object_get_string(tmp), &MID[2]) == 0);
 	json_object_set_string(tmp, HUGE);
 	json_object_set_string(tmp, json_object_get_string(tmp) + 2);
-	assert(strcmp(json_object_get_string(tmp), HUGE + 2) == 0);
+	assert(strcmp(json_object_get_string(tmp), &HUGE[2]) == 0);
 	json_object_set_string_len(tmp, json_object_get_string(tmp) + 1, 5);
 	assert(strcmp(json_object_get_string(tmp), "tring") == 0);
 	// A longer value that starts inside the current heap buffer: the
