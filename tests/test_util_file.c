@@ -27,9 +27,12 @@
 static void test_read_valid_with_fd(const char *testdir);
 static void test_read_valid_nested_with_fd(const char *testdir);
 static void test_read_eof_scalars(void);
+static void test_read_chunk_boundaries(void);
+static void test_read_long_decimal(void);
 static void test_read_nonexistant(void);
 #ifndef _WIN32
 static void test_read_closed(void);
+static void test_read_error_after_result(void);
 #endif
 
 static void test_write_to_file(void);
@@ -167,10 +170,13 @@ int main(int argc, char **argv)
 	test_read_valid_with_fd(testdir);
 	test_read_valid_nested_with_fd(testdir);
 	test_read_eof_scalars();
+	test_read_chunk_boundaries();
+	test_read_long_decimal();
 	test_read_nonexistant();
 	#ifndef _WIN32
 	// Disabled because the Windows CRT causes a crash during this test that cannot be disabled/stopped/worked around
 	test_read_closed();
+	test_read_error_after_result();
 	#endif
 	test_write_to_file();
 	test_read_fd_equal(testdir);
@@ -196,6 +202,75 @@ static void test_read_eof_scalars(void)
 		assert(strcmp(json_object_to_json_string_ext(jso, JSON_C_TO_STRING_PLAIN), values[i]) == 0);
 		json_object_put(jso);
 	}
+}
+
+/* Compare file parsing with a single, EOF-terminated tokener call. */
+static void test_read_chunk_boundaries(void)
+{
+	const char *values[] = {"1234e-7", "true", "null", "[1,2]", "\"a\\u1234b\"",
+	                        "{} /bad", "true /* trailing", "[] /*good*/ extra", "[false", "-Infinity", "{\"key\":\"\\ud83d\\ude03\"}", "{} //comment"};
+	char input[2 * JSON_FILE_BUF_SIZE];
+	size_t i, j;
+
+	for (i = 0; i < sizeof(values) / sizeof(*values); i++)
+	{
+		size_t n = strlen(values[i]);
+		for (j = 0; j <= n; j++)
+		{
+			const size_t prefix = JSON_FILE_BUF_SIZE - j;
+			struct json_tokener *tok = json_tokener_new();
+			json_object *expected, *actual;
+			char byte;
+			int fd = open("chunked.json", O_RDWR | O_CREAT | O_TRUNC, 0600);
+			assert(fd >= 0 && tok != NULL);
+			memset(input, ' ', prefix);
+			memcpy(input + prefix, values[i], n + 1);
+			expected = json_tokener_parse_ex(tok, input, (int)(prefix + n + 1));
+			assert(write(fd, input, prefix + n) == (int)(prefix + n));
+			/* The fd must be drained even after success or a syntax error. */
+			if (!strcmp(values[i], "{} /bad") || !strcmp(values[i], "[] /*good*/ extra"))
+			{
+				memset(input, ' ', sizeof(input));
+				assert(write(fd, input, sizeof(input)) == (int)sizeof(input));
+			}
+			assert(lseek(fd, 0, SEEK_SET) == 0);
+			actual = json_object_from_fd(fd);
+			assert(json_object_equal(expected, actual));
+			if (!actual)
+			{
+				const char *reason = json_tokener_error_desc(json_tokener_get_error(tok));
+				assert(strstr(json_util_get_last_err(), reason) != NULL);
+			}
+			assert(read(fd, &byte, 1) == 0);
+			assert(close(fd) == 0);
+			json_object_put(expected);
+			json_object_put(actual);
+			json_tokener_free(tok);
+		}
+	}
+}
+
+/* Preserve the source spelling of a decimal that spans several reads. */
+static void test_read_long_decimal(void)
+{
+	char input[3 * JSON_FILE_BUF_SIZE + 8];
+	size_t len = sizeof(input) - 1;
+	int fd = open("chunked.json", O_RDWR | O_CREAT | O_TRUNC, 0600);
+	json_object *obj;
+
+	assert(fd >= 0);
+	memset(input, '2', len);
+	input[0] = '1';
+	input[1] = '.';
+	memcpy(input + 3 * JSON_FILE_BUF_SIZE - 1, "E-000002", 8);
+	input[len] = '\0';
+	assert(write(fd, input, len) == (int)len);
+	assert(lseek(fd, 0, SEEK_SET) == 0);
+	obj = json_object_from_fd(fd);
+	assert(obj != NULL);
+	assert(strcmp(json_object_to_json_string_ext(obj, JSON_C_TO_STRING_PLAIN), input) == 0);
+	json_object_put(obj);
+	assert(close(fd) == 0);
 }
 
 static void test_read_valid_with_fd(const char *testdir)
@@ -292,6 +367,25 @@ static void test_read_nonexistant(void)
 	}
 }
 #ifndef _WIN32
+static void test_read_error_after_result(void)
+{
+	const char *values[] = {"{} trailing", "[!"};
+	size_t i;
+
+	for (i = 0; i < sizeof(values) / sizeof(*values); i++)
+	{
+		int fds[2], flags;
+		assert(pipe(fds) == 0);
+		flags = fcntl(fds[0], F_GETFL);
+		assert(flags >= 0 && fcntl(fds[0], F_SETFL, flags | O_NONBLOCK) == 0);
+		assert(write(fds[1], values[i], strlen(values[i])) == (ssize_t)strlen(values[i]));
+		assert(json_object_from_fd(fds[0]) == NULL);
+		assert(strstr(json_util_get_last_err(), "error reading fd") != NULL);
+		assert(close(fds[0]) == 0);
+		assert(close(fds[1]) == 0);
+	}
+}
+
 static void test_read_closed(void)
 {
 	// Test reading from a closed fd

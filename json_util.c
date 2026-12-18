@@ -54,9 +54,8 @@
 #include "debug.h"
 #include "json_inttypes.h"
 #include "json_object.h"
-#include "json_tokener.h"
+#include "json_tokener_private.h"
 #include "json_util.h"
-#include "printbuf.h"
 
 static int _json_object_to_fd(int fd, struct json_object *obj, int flags, const char *filename);
 
@@ -84,18 +83,13 @@ struct json_object *json_object_from_fd(int fd)
 }
 struct json_object *json_object_from_fd_ex(int fd, int in_depth)
 {
-	struct printbuf *pb;
-	struct json_object *obj;
+	struct json_object *obj = NULL;
+	enum json_tokener_error status = json_tokener_continue;
+	int total = 0;
 	char buf[JSON_FILE_BUF_SIZE];
 	ssize_t ret;
 	int depth = JSON_TOKENER_DEFAULT_DEPTH;
 	json_tokener *tok;
-
-	if (!(pb = printbuf_new()))
-	{
-		_json_c_set_last_err("json_object_from_fd_ex: printbuf_new failed\n");
-		return NULL;
-	}
 
 	if (in_depth != -1)
 		depth = in_depth;
@@ -105,40 +99,46 @@ struct json_object *json_object_from_fd_ex(int fd, int in_depth)
 		_json_c_set_last_err(
 		    "json_object_from_fd_ex: unable to allocate json_tokener(depth=%d): %s\n",
 		    depth, strerror(errno));
-		printbuf_free(pb);
 		return NULL;
 	}
 
 	while ((ret = read(fd, buf, sizeof(buf))) > 0)
 	{
-		if (printbuf_memappend(pb, buf, ret) < 0)
+		/* The previous one-shot parse included a terminating NUL in its int length. */
+		if (ret > INT_MAX - total - 1)
 		{
-#if JSON_FILE_BUF_SIZE > INT_MAX
-#error "Can't append more than INT_MAX bytes at a time"
-#endif
-			_json_c_set_last_err(
-		    	"json_object_from_fd_ex: failed to printbuf_memappend after reading %d+%d bytes: %s", printbuf_length(pb), (int)ret, strerror(errno));
+			errno = EFBIG;
+			_json_c_set_last_err("json_object_from_fd_ex: input too large after %d bytes: %s",
+			                     total, strerror(errno));
+			json_object_put(obj);
 			json_tokener_free(tok);
-			printbuf_free(pb);
 			return NULL;
+		}
+		total += (int)ret;
+		/* Even after a complete value or parse error, consume the fd through EOF. */
+		if (status == json_tokener_continue)
+		{
+			obj = json_tokener_parse_ex_internal(tok, buf, (int)ret, 0);
+			status = json_tokener_get_error(tok);
 		}
 	}
 	if (ret < 0)
 	{
 		_json_c_set_last_err("json_object_from_fd_ex: error reading fd %d: %s\n", fd,
 		                     strerror(errno));
-		json_tokener_free(tok);
-		printbuf_free(pb);
-		return NULL;
+		json_object_put(obj);
+		obj = NULL;
+	}
+	else
+	{
+		if (status == json_tokener_continue)
+			obj = json_tokener_parse_ex(tok, "", 1);
+		if (obj == NULL)
+			_json_c_set_last_err("json_tokener_parse_ex failed: %s\n",
+			                     json_tokener_error_desc(json_tokener_get_error(tok)));
 	}
 
-	obj = json_tokener_parse_ex(tok, pb->buf, printbuf_length(pb) + 1);
-	if (obj == NULL)
-		_json_c_set_last_err("json_tokener_parse_ex failed: %s\n",
-		                     json_tokener_error_desc(json_tokener_get_error(tok)));
-
 	json_tokener_free(tok);
-	printbuf_free(pb);
 	return obj;
 }
 
