@@ -5,12 +5,14 @@
  *
  * The serializers append structural characters (braces, quotes, commas,
  * colons, "null") with printbuf_strappend(), whose result used to be
- * ignored.  When one of those appends failed the character was dropped,
- * later shorter appends still fit, and the caller got a non-NULL result
- * containing malformed JSON: a missing quote turns a string into a bare
- * token, a missing comma merges two members, a missing brace truncates the
- * document.  Every append in the serializers is now checked, so a failed
- * append makes the whole serialization fail and return NULL.
+ * ignored.  When one of those appends failed the character was dropped and
+ * nothing stopped the serializer: a later append that fits in the space
+ * that is already allocated needs no allocation, so it was still written.
+ * The caller got a non-NULL result containing malformed JSON: a missing
+ * quote turns a string into a bare token, a missing comma merges two
+ * members, a missing brace truncates the document.  Every append in the
+ * serializers is now checked, so a failed append makes the whole
+ * serialization fail and return NULL.
  *
  * Like test_tokener_oom.c this provides its own malloc/calloc/realloc/free/
  * strdup/vasprintf to inject a failure at every allocation step, so it is
