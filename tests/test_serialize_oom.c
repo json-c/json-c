@@ -202,6 +202,22 @@ static const int test_flags[] = {
 #define MAX_OUTPUT (64 * 1024)
 static char reference[MAX_OUTPUT];
 
+/* One of the documents has an embedded NUL, which is only parsed with
+ * JSON_TOKENER_ALLOW_EMBEDDED_NUL.  Returns NULL if an injected allocation
+ * failure hit the parse. */
+static struct json_object *parse(const char *doc)
+{
+	struct json_tokener *tok = json_tokener_new();
+	struct json_object *obj;
+
+	if (tok == NULL)
+		return NULL;
+	json_tokener_set_flags(tok, JSON_TOKENER_ALLOW_EMBEDDED_NUL);
+	obj = json_tokener_parse_ex(tok, doc, -1);
+	json_tokener_free(tok);
+	return obj;
+}
+
 static int is_valgrind(void)
 {
 	const char *ld_preload = getenv("LD_PRELOAD");
@@ -223,7 +239,7 @@ static int check_doc(const char *doc, int flags, size_t max_failures)
 	alloc_seq = 0;
 	fail_at = 0;
 	{
-		struct json_object *obj = json_tokener_parse(doc);
+		struct json_object *obj = parse(doc);
 		const char *out;
 
 		assert(obj != NULL);
@@ -235,7 +251,7 @@ static int check_doc(const char *doc, int flags, size_t max_failures)
 		/* The reference itself must round-trip to an equal object. */
 		if (!colored)
 		{
-			struct json_object *rt = json_tokener_parse(reference);
+			struct json_object *rt = parse(reference);
 			assert(rt != NULL);
 			assert(json_object_equal(obj, rt));
 			json_object_put(rt);
@@ -254,7 +270,7 @@ static int check_doc(const char *doc, int flags, size_t max_failures)
 		alloc_seq = 0;
 		fail_at = n;
 
-		obj = json_tokener_parse(doc);
+		obj = parse(doc);
 		if (obj == NULL)
 			continue; /* the failure hit the parse, not the serializer */
 
