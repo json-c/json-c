@@ -534,10 +534,38 @@ struct lh_table *lh_kptr_table_new(int size, lh_entry_free_fn *free_fn)
 	return lh_table_new(size, free_fn, lh_ptr_hash, lh_ptr_equal);
 }
 
+/*
+ * Smallest table size that holds count entries with the load factor that
+ * lh_table_insert_w_hash() resizes at: that check fires when
+ * count >= size * LH_LOAD_FACTOR, so a table that ends up below the
+ * threshold also stays below it while the entries are added.  The extra
+ * slots absorb the rounding in the floating point comparison.
+ */
+static int lh_table_min_size(int count)
+{
+	double needed;
+
+	if (count <= 0)
+		return 1;
+	needed = (double)count / LH_LOAD_FACTOR + 2.0;
+	if (needed > (double)(INT_MAX - 1))
+		return INT_MAX;
+	return (int)needed;
+}
+
 int lh_table_resize(struct lh_table *t, int new_size)
 {
 	struct lh_table *new_t;
 	struct lh_entry *ent;
+
+	/* The rehash below inserts every entry into the new table, so that table
+	 * has to be large enough that none of those inserts triggers another
+	 * resize.  The number of entries is known here, so raise the requested
+	 * size to the minimum up front: a nested resize would grow the array
+	 * past the size this function reports, and lookups would then probe only
+	 * the first t->size slots and miss every entry beyond them. */
+	if (new_size < lh_table_min_size(t->count))
+		new_size = lh_table_min_size(t->count);
 
 	new_t = lh_table_new(new_size, NULL, t->hash_fn, t->equal_fn);
 	if (new_t == NULL)
@@ -557,13 +585,10 @@ int lh_table_resize(struct lh_table *t, int new_size)
 	}
 	free(t->table);
 	t->table = new_t->table;
-	/* The rehash above may have grown new_t further (a nested resize), so
-	 * record the size of the array we are actually keeping, not the one that
-	 * was asked for: with a stale, smaller size, lookups probe only the first
-	 * t->size slots and silently miss every entry beyond them, and later
-	 * inserts then add duplicate keys because the lookup misses.
-	 */
-	t->size = new_t->size;
+	/* new_size was raised above to hold every entry, so no insert in the
+	 * rehash asked for a nested resize and this is the size of the array we
+	 * are keeping. */
+	t->size = new_size;
 	t->deleted = 0;
 	t->head = new_t->head;
 	t->tail = new_t->tail;
