@@ -11,6 +11,17 @@
 
 #include "config.h"
 
+/* Helpers for compiling this file with -fbounds-safety. */
+#if defined(__has_feature)
+#if __has_feature(bounds_safety)
+/* bsearch() returns an unchecked pointer to a single element. */
+#define ARRAYLIST_FORGE_SINGLE(ptr) __builtin_unsafe_forge_single(ptr)
+#endif
+#endif
+#ifndef ARRAYLIST_FORGE_SINGLE
+#define ARRAYLIST_FORGE_SINGLE(ptr) (ptr)
+#endif
+
 #include <limits.h>
 
 #ifdef STDC_HEADERS
@@ -44,20 +55,23 @@ struct array_list *array_list_new(array_list_free_fn *free_fn)
 struct array_list *array_list_new2(array_list_free_fn *free_fn, int initial_size)
 {
 	struct array_list *arr;
+	void **array;
 
 	if (initial_size < 0 || (size_t)initial_size >= SIZE_T_MAX / sizeof(void *))
 		return NULL;
 	arr = (struct array_list *)malloc(sizeof(struct array_list));
 	if (!arr)
 		return NULL;
-	arr->size = initial_size;
-	arr->length = 0;
-	arr->free_fn = free_fn;
-	if (!(arr->array = (void **)malloc(arr->size * sizeof(void *))))
+	if (!(array = (void **)malloc((size_t)initial_size * sizeof(void *))))
 	{
 		free(arr);
 		return NULL;
 	}
+	/* Store the array together with its size (see arraylist.h). */
+	arr->array = array;
+	arr->size = initial_size;
+	arr->length = 0;
+	arr->free_fn = free_fn;
 	return arr;
 }
 
@@ -208,7 +222,8 @@ void array_list_sort(struct array_list *arr, int (*compar)(const void *, const v
 void *array_list_bsearch(const void **key, struct array_list *arr,
                          int (*compar)(const void *, const void *))
 {
-	return bsearch(key, arr->array, arr->length, sizeof(arr->array[0]), compar);
+	return ARRAYLIST_FORGE_SINGLE(
+	    bsearch(key, arr->array, arr->length, sizeof(arr->array[0]), compar));
 }
 
 size_t array_list_length(struct array_list *arr)
