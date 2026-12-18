@@ -13,6 +13,7 @@
 
 #include "json_inttypes.h"
 #include "json_object.h"
+#include "json_object_private.h"
 #include "json_tokener.h"
 #include "json_util.h"
 
@@ -78,6 +79,13 @@ int main(int argc, char **argv)
 	checktype(new_obj, "negative_number");
 	checktype(new_obj, "a_null");
 	checktype(new_obj, "nan");
+
+	// json_type_to_name() ignores the internal flag bits above the type
+	printf("\n================================\n");
+	printf("json_type_to_name(json_type_string | _json_type_embedded_nul)=%s\n",
+	       json_type_to_name((enum json_type)(json_type_string | _json_type_embedded_nul)));
+	printf("json_type_to_name(7)=%s\n",
+	       json_type_to_name((enum json_type)7) ? "not NULL" : "NULL");
 
 	json_object_put(new_obj);
 

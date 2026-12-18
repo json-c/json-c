@@ -112,3 +112,7 @@ new_obj.int64_number      : 0,0,0,1,0,0,0
 new_obj.negative_number   : 0,0,0,1,0,0,0
 new_obj.a_null            : 1,0,0,0,0,0,0
 new_obj.nan               : 0,0,1,0,0,0,0
+
+================================
+json_type_to_name(json_type_string | _json_type_embedded_nul)=string
+json_type_to_name(7)=NULL
