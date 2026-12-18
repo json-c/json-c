@@ -34,6 +34,14 @@
 #include "linkhash.h"
 #include "random_seed.h"
 
+/* linkhash.h defines _LH_INLINE for its own inline helpers and undefines it
+ * again at the end, so repeat the definition for the one below. */
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L))
+#define _LH_INLINE
+#else
+#define _LH_INLINE inline
+#endif
+
 /* hash functions */
 static unsigned long lh_char_hash(const void *k);
 static unsigned long lh_perllike_str_hash(const void *k);
@@ -541,7 +549,7 @@ struct lh_table *lh_kptr_table_new(int size, lh_entry_free_fn *free_fn)
  * threshold also stays below it while the entries are added.  The extra
  * slots absorb the rounding in the floating point comparison.
  */
-static int lh_table_min_size(int count)
+static _LH_INLINE int lh_table_min_size(int count)
 {
 	double needed;
 
@@ -561,9 +569,7 @@ int lh_table_resize(struct lh_table *t, int new_size)
 	/* The rehash below inserts every entry into the new table, so that table
 	 * has to be large enough that none of those inserts triggers another
 	 * resize.  The number of entries is known here, so raise the requested
-	 * size to the minimum up front: a nested resize would grow the array
-	 * past the size this function reports, and lookups would then probe only
-	 * the first t->size slots and miss every entry beyond them. */
+	 * size to the minimum up front. */
 	if (new_size < lh_table_min_size(t->count))
 		new_size = lh_table_min_size(t->count);
 

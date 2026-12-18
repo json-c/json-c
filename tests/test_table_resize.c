@@ -9,12 +9,13 @@
 #include "linkhash.h"
 
 /*
- * lh_table_resize() with a new_size smaller than the contents need makes the
- * rehash loop grow the new table further (a nested resize).  The resized
- * table then recorded the requested size instead of the size of the array it
- * actually kept, so its size no longer matched its table: lookups probed only
- * the first t->size slots and missed every entry beyond them, and later
- * inserts added duplicate keys because their lookup missed.
+ * lh_table_resize() rehashes every entry into a new table, so that table has
+ * to be large enough that none of those inserts triggers another resize.  The
+ * size is known before the rehash and has to be raised to fit the contents up
+ * front: otherwise a nested resize grows the array past the size the function
+ * reports, lookups then probe only the first t->size slots and miss every
+ * entry beyond them, and later inserts of those keys add duplicates because
+ * their lookup missed.
  */
 int main(void)
 {
