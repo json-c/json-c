@@ -21,6 +21,7 @@
 static void test_read_valid_with_fd(const char *testdir);
 static void test_read_valid_nested_with_fd(const char *testdir);
 static void test_read_eof_scalars(void);
+static void test_parse_from_fd_after_reset(void);
 static void test_read_nonexistant(void);
 #ifndef _WIN32
 static void test_read_closed(void);
@@ -161,6 +162,7 @@ int main(int argc, char **argv)
 	test_read_valid_with_fd(testdir);
 	test_read_valid_nested_with_fd(testdir);
 	test_read_eof_scalars();
+	test_parse_from_fd_after_reset();
 	test_read_nonexistant();
 	#ifndef _WIN32
 	// Disabled because the Windows CRT causes a crash during this test that cannot be disabled/stopped/worked around
@@ -190,6 +192,38 @@ static void test_read_eof_scalars(void)
 		assert(strcmp(json_object_to_json_string_ext(jso, JSON_C_TO_STRING_PLAIN), values[i]) == 0);
 		json_object_put(jso);
 	}
+}
+
+static void test_parse_from_fd_after_reset(void)
+{
+	/* Read only the first value of each file, resetting the tokener in
+	 * between: the next read must start at the beginning of the next file. */
+	const char *values[] = {"{\"id\":1}\n{\"id\":2}\n", "{\"id\":3}\n{\"id\":4}\n"};
+	const char *first[] = {"{\"id\":1}", "{\"id\":3}"};
+	const char *filename = "after-reset.json";
+	json_tokener *tok = json_tokener_new();
+	size_t i;
+
+	assert(tok != NULL);
+	for (i = 0; i < sizeof(values) / sizeof(values[0]); i++)
+	{
+		int d = open(filename, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+		json_object *jso;
+		assert(d >= 0);
+		assert(write(d, values[i], strlen(values[i])) == (ssize_t)strlen(values[i]));
+		assert(close(d) == 0);
+
+		d = open(filename, O_RDONLY);
+		assert(d >= 0);
+		jso = json_tokener_parse_from_fd(tok, d, NULL);
+		assert(jso != NULL);
+		assert(strcmp(json_object_to_json_string_ext(jso, JSON_C_TO_STRING_PLAIN),
+		              first[i]) == 0);
+		json_object_put(jso);
+		assert(close(d) == 0);
+		json_tokener_reset(tok);
+	}
+	json_tokener_free(tok);
 }
 
 static void test_read_valid_with_fd(const char *testdir)

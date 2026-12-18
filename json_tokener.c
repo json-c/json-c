@@ -230,6 +230,7 @@ void json_tokener_reset(struct json_tokener *tok)
 	tok->err = json_tokener_success;
 	tok->high_surrogate = 0;
 	tok->flags &= ~JSON_TOKENER_UTF8_STATE_MASK;
+	tok->char_offset = 0;
 	if (tok->fd_pb)
 		printbuf_reset(tok->fd_pb);
 	tok->read_returned_eof = 0;
