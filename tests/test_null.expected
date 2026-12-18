@@ -1,3 +1,4 @@
 JSON write result is correct: " \u0000 "
 PASS
+nul in a separate buffer: has_embedded_nul=1
 Re-parsed object string len=3, chars=[32, 0, 32]

@@ -40,6 +40,16 @@ int main(void)
 	}
 	json_object_put(string);
 
+	/* A string with an embedded nul, held in a separately allocated buffer
+	 * because an earlier value was too long for the inline one: putting it
+	 * must free that buffer too (run under valgrind to check). */
+	string = json_object_new_string("x");
+	json_object_set_string(string, "a value that is too long for the inline buffer");
+	json_object_set_string_len(string, input, 3);
+	printf("nul in a separate buffer: has_embedded_nul=%d\n",
+	       json_object_has_embedded_nul(string) != 0);
+	json_object_put(string);
+
 	struct json_tokener *tok;
 	tok = json_tokener_new();
 	json_tokener_set_flags(tok, JSON_TOKENER_ALLOW_EMBEDDED_NUL);

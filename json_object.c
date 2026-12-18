@@ -335,7 +335,7 @@ static inline enum json_object_put_result _json_object_put_maybe_free(struct jso
 	jso->_userdata = NULL; // aka _delete_parent, but json_object_put() will
 	                       // have already grabbed it if it needs it.
 
-	switch (jso->o_type)
+	switch (jso->o_type & _json_type_mask)
 	{
 	case json_type_object: 
 		if (free_containers || lh_table_length(JC_OBJECT(jso)->c_object) == 0)
