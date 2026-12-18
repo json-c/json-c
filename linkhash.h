@@ -345,7 +345,7 @@ extern int lh_table_length(struct lh_table *t);
  * @return On success, <code>0</code> is returned.
  * 	On error, a negative value is returned.
  */
-int lh_table_resize(struct lh_table *t, int new_size);
+extern int lh_table_resize(struct lh_table *t, int new_size);
 
 /**
  * @deprecated Don't use this outside of linkhash.h:
