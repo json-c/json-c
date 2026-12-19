@@ -7,6 +7,7 @@
 
 #include "json.h"
 #include "linkhash.h"
+#include "snprintf_compat.h"
 
 /*
  * lh_table_resize() rehashes every entry into a new table, so that table has
