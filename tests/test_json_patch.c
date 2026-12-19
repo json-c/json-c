@@ -47,8 +47,10 @@ int test_json_patch_op(struct json_object *jo)
 	}
 	fflush(stdout);
 	struct json_patch_error jperr;
+	json_object_get(patch);
+	json_object_object_del(jo, "patch"); // json_patch_apply_free will free it
 	if (error) {
-		assert(-1 == json_patch_apply(doc, patch, &res, &jperr));
+		assert(-1 == json_patch_apply_free(doc, patch, &res, &jperr));
 		assert(jperr.errno_code != 0);
 		if (error_s == NULL || strcmp(jperr.errmsg, error_s) != 0) {
 			printf("FAIL: wrong error [%s] but expected [%s]\n", jperr.errmsg, error_s);
@@ -62,7 +64,7 @@ int test_json_patch_op(struct json_object *jo)
 		}
 	} else {
 		int ret;
-		ret = json_patch_apply(doc, patch, &res, &jperr);
+		ret = json_patch_apply_free(doc, patch, &res, &jperr);
 		if (ret) {
 			fprintf(stderr, "FAIL: json_patch_apply() returned '%d'\n", ret);
 			fprintf(stderr, "Expected: %s\n", json_object_get_string(expected));
@@ -192,6 +194,88 @@ int main(int argc, char **argv)
 	{
 		const char *testfile = testdir;
 		exitcode = exitcode | test_json_patch_using_file(NULL, testfile);
+	}
+
+	/* add and replace must deep copy "value" when patch or its children have
+	 * extra references, while transferring ownership directly for single-use
+	 * json_patch_apply_free() calls. */
+	{
+		struct json_object *doc = json_tokener_parse("{\"r\":0}");
+		struct json_object *patch = json_tokener_parse(
+		    "[{\"op\":\"add\",\"path\":\"/a\",\"value\":{\"k\":1}},"
+		    " {\"op\":\"replace\",\"path\":\"/a/k\",\"value\":99},"
+		    " {\"op\":\"replace\",\"path\":\"/r\",\"value\":{\"m\":2}},"
+		    " {\"op\":\"add\",\"path\":\"/r/n\",\"value\":3}]");
+		struct json_object *res = NULL;
+		struct json_patch_error jperr;
+		assert(json_patch_apply(doc, patch, &res, &jperr) == 0);
+		assert(json_object_get_int(json_object_object_get(
+		           json_object_object_get(json_object_array_get_idx(patch, 0), "value"),
+		           "k")) == 1);
+		assert(json_object_object_get(
+		           json_object_object_get(json_object_array_get_idx(patch, 2), "value"),
+		           "n") == NULL);
+		assert(json_object_get_int(json_object_object_get(
+		           json_object_object_get(res, "a"), "k")) == 99);
+		assert(json_object_get_int(json_object_object_get(
+		           json_object_object_get(res, "r"), "n")) == 3);
+		json_object_put(res);
+		json_object_put(patch);
+		json_object_put(doc);
+		printf("Testing add and replace deep copy isolation : OK\n");
+	}
+	{
+		struct json_object *doc = json_tokener_parse("{}");
+		struct json_object *patch = json_tokener_parse(
+		    "[{\"op\":\"add\",\"path\":\"/a\",\"value\":{\"k\":1}}]");
+		struct json_object *expected_val =
+		    json_object_object_get(json_object_array_get_idx(patch, 0), "value");
+		struct json_object *res = NULL;
+		struct json_patch_error jperr;
+		assert(json_patch_apply_free(doc, patch, &res, &jperr) == 0);
+		assert(json_object_object_get(res, "a") == expected_val);
+		assert(json_object_get_int(json_object_object_get(
+		           json_object_object_get(res, "a"), "k")) == 1);
+		json_object_put(res);
+		json_object_put(doc);
+		printf("Testing single-use json_patch_apply_free ownership transfer : OK\n");
+	}
+	{
+		struct json_object *doc = json_tokener_parse("{}");
+		struct json_object *shared = json_object_new_object();
+		struct json_object *patch = json_tokener_parse(
+		    "[{\"op\":\"add\",\"path\":\"/a\",\"value\":null},"
+		    " {\"op\":\"add\",\"path\":\"/a/self\",\"value\":null}]");
+		json_object_object_add(json_object_array_get_idx(patch, 0), "value",
+		                       json_object_get(shared));
+		json_object_object_add(json_object_array_get_idx(patch, 1), "value", shared);
+		struct json_object *res = NULL;
+		struct json_patch_error jperr;
+		assert(json_patch_apply_free(doc, patch, &res, &jperr) == 0);
+		assert(json_object_to_json_string(res) != NULL);
+		json_object_put(res);
+		json_object_put(doc);
+		printf("Testing add shared value cycle prevention : OK\n");
+	}
+	{
+		struct json_object *doc = json_tokener_parse("{}");
+		struct json_object *shared = json_object_new_object();
+		struct json_object *w1 = json_object_new_object();
+		struct json_object *w2 = json_object_new_object();
+		struct json_object *patch = json_tokener_parse(
+		    "[{\"op\":\"add\",\"path\":\"/a\",\"value\":null},"
+		    " {\"op\":\"add\",\"path\":\"/a/w/self\",\"value\":null}]");
+		json_object_object_add(w1, "w", json_object_get(shared));
+		json_object_object_add(w2, "w2", shared);
+		json_object_object_add(json_object_array_get_idx(patch, 0), "value", w1);
+		json_object_object_add(json_object_array_get_idx(patch, 1), "value", w2);
+		struct json_object *res = NULL;
+		struct json_patch_error jperr;
+		assert(json_patch_apply_free(doc, patch, &res, &jperr) == 0);
+		assert(json_object_to_json_string(res) != NULL);
+		json_object_put(res);
+		json_object_put(doc);
+		printf("Testing add nested shared value cycle prevention : OK\n");
 	}
 	return exitcode;
 }

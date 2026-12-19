@@ -199,11 +199,40 @@ static int json_object_array_insert_idx_cb(struct json_object *parent, const cha
 	return rc;
 }
 
+static int json_patch_value_is_shared(struct json_object *jso)
+{
+	if (jso == NULL)
+		return 0;
+	if (jso->_ref_count > 1)
+		return 1;
+	if (json_object_is_type(jso, json_type_array))
+	{
+		size_t ii, len = json_object_array_length(jso);
+		for (ii = 0; ii < len; ii++)
+		{
+			if (json_patch_value_is_shared(json_object_array_get_idx(jso, ii)))
+				return 1;
+		}
+	}
+	else if (json_object_is_type(jso, json_type_object))
+	{
+		struct json_object_iter iter;
+		json_object_object_foreachC(jso, iter)
+		{
+			if (json_patch_value_is_shared(iter.val))
+				return 1;
+		}
+	}
+	return 0;
+}
+
 static int json_patch_apply_add_replace(struct json_object **res,
+                                        struct json_object *patch,
                                         struct json_object *patch_elem,
                                         const char *path, int add, struct json_patch_error *patch_error)
 {
 	struct json_object *value;
+	struct json_object *value_copy = NULL;
 	int rc;
 
 	if (!json_object_object_get_ex(patch_elem, "value", &value)) {
@@ -216,12 +245,28 @@ static int json_patch_apply_add_replace(struct json_object **res,
 		return -1;
 	}
 
-	rc = json_pointer_set_with_cb(res, path, json_object_get(value),
+	/* Deep copy only when patch or any subtree inside value has extra references,
+	 * so single-use patches can transfer ownership without copying while shared
+	 * inputs stay isolated and cannot form reference cycles. */
+	if (patch->_ref_count > 1 || patch_elem->_ref_count > 1 ||
+	    json_patch_value_is_shared(value))
+	{
+		if (value != NULL && json_object_deep_copy(value, &value_copy, NULL) < 0) {
+			_set_err(ENOMEM, "Unable to copy value referenced by 'value' field");
+			return -1;
+		}
+	}
+	else
+	{
+		value_copy = json_object_get(value);
+	}
+
+	rc = json_pointer_set_with_cb(res, path, value_copy,
 					    json_object_array_insert_idx_cb, 0, &add);
 	if (rc)
 	{
 		_set_err(errno, "Failed to set value at path referenced by 'path' field");
-		json_object_put(value);
+		json_object_put(value_copy);
 	}
 
 	return rc;
@@ -363,7 +408,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	return rc;
 }
 
-int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+static int _json_patch_apply_free(struct json_object *copy_from, struct json_object *patch,
                      struct json_object **base, struct json_patch_error *patch_error)
 {
 	size_t ii;
@@ -438,9 +483,9 @@ int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
 		else if (!strcmp(op, "remove"))
 			rc = json_patch_apply_remove(base, path, patch_error);
 		else if (!strcmp(op, "add"))
-			rc = json_patch_apply_add_replace(base, patch_elem, path, 1, patch_error);
+			rc = json_patch_apply_add_replace(base, patch, patch_elem, path, 1, patch_error);
 		else if (!strcmp(op, "replace"))
-			rc = json_patch_apply_add_replace(base, patch_elem, path, 0, patch_error);
+			rc = json_patch_apply_add_replace(base, patch, patch_elem, path, 0, patch_error);
 		else if (!strcmp(op, "move"))
 			rc = json_patch_apply_move_copy(base, patch_elem, path, 1, patch_error);
 		else if (!strcmp(op, "copy"))
@@ -454,4 +499,26 @@ int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
 	}
 
 	return rc;
+}
+
+int json_patch_apply_free(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error)
+{
+	int rc = _json_patch_apply_free(copy_from, patch, base, patch_error);
+	/* Free the patch object, if it started with a _ref_count == 0 we
+	   will have stolen parts of it during an "add" op so it's not
+	   valid any more. */
+	json_object_put(patch);
+	return rc;
+}
+
+
+#undef json_patch_apply
+/* ABI compatibility with JSON_C_0.17 */
+JSON_EXPORT int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error);
+JSON_EXPORT int json_patch_apply(struct json_object *copy_from, struct json_object *patch,
+                     struct json_object **base, struct json_patch_error *patch_error)
+{
+	return json_patch_apply_nofree(copy_from, patch, base, patch_error);
 }
