@@ -315,7 +315,7 @@ pkg = import('pkgconfig')
 pkg.generate(
   libjson,
   description: 'A JSON implementation in C',
-  subdirs: 'json-c',
+  subdirs: ['.', 'json-c'],
 )
 
 # Optional apps
