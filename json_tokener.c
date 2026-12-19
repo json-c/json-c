@@ -157,9 +157,9 @@ enum json_tokener_error json_tokener_get_error(struct json_tokener *tok)
 }
 
 /* Stuff for decoding unicode sequences */
-#define IS_HIGH_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xD800)
-#define IS_LOW_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xDC00)
-#define DECODE_SURROGATE_PAIR(hi, lo) ((((hi)&0x3FF) << 10) + ((lo)&0x3FF) + 0x10000)
+#define JSON_C_IS_HIGH_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xD800)
+#define JSON_C_IS_LOW_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xDC00)
+#define JSON_C_DECODE_SURROGATE_PAIR(hi, lo) ((((hi)&0x3FF) << 10) + ((lo)&0x3FF) + 0x10000)
 static unsigned char utf8_replacement_char[3] = {0xEF, 0xBF, 0xBD};
 
 struct json_tokener *json_tokener_new_ex(int depth)
@@ -809,11 +809,11 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			/* If the *previous* sequence was a high surrogate ... */
 			if (tok->high_surrogate)
 			{
-				if (IS_LOW_SURROGATE(tok->ucs_char))
+				if (JSON_C_IS_LOW_SURROGATE(tok->ucs_char))
 				{
 					/* Recalculate the ucs_char, then fall thru to process normally */
-					tok->ucs_char = DECODE_SURROGATE_PAIR(tok->high_surrogate,
-					                                      tok->ucs_char);
+					tok->ucs_char = JSON_C_DECODE_SURROGATE_PAIR(tok->high_surrogate,
+					                                             tok->ucs_char);
 				}
 				else
 				{
@@ -859,7 +859,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				unescaped_utf[1] = 0x80 | (tok->ucs_char & 0x3f);
 				printbuf_memappend_checked(tok->pb, (char *)unescaped_utf, 2);
 			}
-			else if (IS_HIGH_SURROGATE(tok->ucs_char))
+			else if (JSON_C_IS_HIGH_SURROGATE(tok->ucs_char))
 			{
 				/*
 				 * The next two characters should be \u, HOWEVER,
@@ -880,7 +880,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				state = json_tokener_state_escape_unicode_need_escape;
 				break;
 			}
-			else if (IS_LOW_SURROGATE(tok->ucs_char))
+			else if (JSON_C_IS_LOW_SURROGATE(tok->ucs_char))
 			{
 				/* Got a low surrogate not preceded by a high */
 				printbuf_memappend_checked(tok->pb, (char *)utf8_replacement_char, 3);
