@@ -95,15 +95,31 @@ int main(int argc, char **argv)
 	assert(strcmp(json_object_get_string(tmp), "tring") == 0);
 	// A longer value that starts inside the current heap buffer: the
 	// buffer is replaced, so it must not be freed before the copy.
+	// The length includes the trailing NUL, so the new value has an
+	// embedded NUL.
 	json_object_set_string(tmp, HUGE);
 	json_object_set_string_len(tmp, json_object_get_string(tmp), (int)strlen(HUGE) + 1);
-	assert(memcmp(json_object_get_string(tmp), HUGE, strlen(HUGE) + 1) == 0);
+	{
+		size_t bytes_len = 0;
+		const char *bytes = json_object_get_bytes(tmp, &bytes_len);
+		assert(json_object_has_embedded_nul(tmp));
+		assert(json_object_get_string(tmp) == NULL);
+		assert(bytes != NULL && bytes_len == strlen(HUGE) + 1);
+		assert(memcmp(bytes, HUGE, strlen(HUGE) + 1) == 0);
+	}
 	assert(json_object_get_string_len(tmp) == (int)strlen(HUGE) + 1);
 	json_object_put(tmp);
 	// The same for a longer value that starts inside the inline buffer.
 	tmp = json_object_new_string(SHORT);
 	json_object_set_string_len(tmp, json_object_get_string(tmp), (int)strlen(SHORT) + 1);
-	assert(memcmp(json_object_get_string(tmp), SHORT, strlen(SHORT) + 1) == 0);
+	{
+		size_t bytes_len = 0;
+		const char *bytes = json_object_get_bytes(tmp, &bytes_len);
+		assert(json_object_has_embedded_nul(tmp));
+		assert(json_object_get_string(tmp) == NULL);
+		assert(bytes != NULL && bytes_len == strlen(SHORT) + 1);
+		assert(memcmp(bytes, SHORT, strlen(SHORT) + 1) == 0);
+	}
 	json_object_put(tmp);
 	printf("STRING PASSED\n");
 

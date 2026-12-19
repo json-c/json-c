@@ -29,6 +29,7 @@ test_cases = [
   ['test_compare', 'test_compare.expected'],
   ['test_deep_copy', 'test_deep_copy.expected'],
   ['test_double_serializer', 'test_double_serializer.expected'],
+  ['test_embedded_nul', 'test_embedded_nul.expected'],
   ['test_float', 'test_float.expected'],
   ['test_int_add', 'test_int_add.expected'],
   ['test_int_get', 'test_int_get.expected'],
