@@ -44,7 +44,7 @@ expect_status 0 "$bash" "$wrapper" --help
 expect_status 0 "$bash" "$wrapper" -h
 expect_status 1 "$bash" "$wrapper" --not-a-real-configure-option
 
-# shellcheck disable=SC2317  # Called indirectly
+# shellcheck disable=SC2317,SC2329  # Called indirectly
 in_source()
 {
 	(cd "${srcdir}/.." && "$bash" "$wrapper")
