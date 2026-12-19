@@ -157,6 +157,10 @@ enum json_tokener_error json_tokener_get_error(struct json_tokener *tok)
 }
 
 /* Stuff for decoding unicode sequences */
+/* On Windows, winnls.h (from windows.h, see unistd_compat.h) has its own
+ * versions of these for 16-bit WCHARs. */
+#undef IS_HIGH_SURROGATE
+#undef IS_LOW_SURROGATE
 #define IS_HIGH_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xD800)
 #define IS_LOW_SURROGATE(uc) (((uc)&0xFFFFFC00) == 0xDC00)
 #define DECODE_SURROGATE_PAIR(hi, lo) ((((hi)&0x3FF) << 10) + ((lo)&0x3FF) + 0x10000)
