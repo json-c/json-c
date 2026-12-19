@@ -1,0 +1,17 @@
+T1 new_bytes auto-detect copies bytes after first nul: PASS
+T2 new_bytes auto-detect leading nul: PASS
+T3 new_bytes auto-detect trailing nul: PASS
+T4 new_bytes auto-detect no nul: PASS
+T5 new_bytes explicit has_nul=1: PASS
+T6 new_bytes explicit has_nul=-1: PASS
+T7 new_string_len sets embedded nul flag: PASS
+T8 new_string_len with multiple nuls: PASS
+T9 deep_copy embedded string keeps bytes and flag: PASS
+T10 deep_copy clean string: PASS
+T11 set_string_len grows inline string: PASS
+T12 set_string_len shrink then grow to clean string clears flag: PASS
+T13 set_string_len grow to longer embedded string keeps flag: PASS
+T14 set_string clears embedded nul flag: PASS
+T15 set_string growth clears embedded nul flag: PASS
+T16 set_string_len empty clears embedded nul flag: PASS
+PASS
