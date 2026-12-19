@@ -1616,6 +1616,9 @@ static struct json_object *_json_object_new_string(const char *s, const size_t l
 			// We stopped before the indicated end, so
 			// we must have hit an embedded nul character.
 			trail_len -= (dest_after_nul - jso->c_string.idata);
+			// Advance the source past the nul we just copied;
+			// dest_after_nul points just after it.
+			s_after_nul = s + (dest_after_nul - jso->c_string.idata);
 			embedded_nul_indicator = 1;
 		}
 	}
@@ -1639,7 +1642,7 @@ struct json_object *json_object_new_string(const char *s)
 
 struct json_object *json_object_new_string_len(const char *s, const int len)
 {
-	return _json_object_new_string(s, len, -1);
+	return _json_object_new_string(s, len, 0);
 }
 
 struct json_object *json_object_new_bytes(const char *s, const int len, int has_embedded_nul)
@@ -1741,6 +1744,7 @@ static int _json_object_set_string_len(json_object *jso, const char *s, size_t l
 			free(JC_STRING(jso)->c_string.pdata);
 		JC_STRING(jso)->c_string.pdata = dstbuf;
 		JC_STRING(jso)->len = -(ssize_t)len;
+		jso->o_type = json_type_string | (has_embedded_nul ? _json_type_embedded_nul : 0);
 		return 1;
 	}
 	else if (JC_STRING(jso)->len < 0)

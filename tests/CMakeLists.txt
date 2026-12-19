@@ -24,6 +24,7 @@ set(ALL_TEST_NAMES
     test_deep_copy
     test_deep_nesting
     test_double_serializer
+    test_embedded_nul
     test_float
     test_int_add
     test_int_get
