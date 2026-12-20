@@ -928,13 +928,31 @@ int json_object_set_boolean(struct json_object *jso, json_bool new_value)
 static int json_object_int_to_json_string(struct json_object *jso, struct printbuf *pb, int level,
                                           int flags)
 {
-	/* room for 19 digits, the sign char, and a null term */
-	char sbuf[21];
+	/* 20 unsigned digits or 19 digits and a sign. */
+	char sbuf[20];
+	char *end = sbuf + sizeof(sbuf);
+	char *p = end;
+	uint64_t value;
+	int negative = 0;
+
 	if (JC_INT(jso)->cint_type == json_object_int_type_int64)
-		snprintf(sbuf, sizeof(sbuf), "%" PRId64, JC_INT(jso)->cint.c_int64);
+	{
+		int64_t i = JC_INT(jso)->cint.c_int64;
+		negative = i < 0;
+		/* Avoid negating INT64_MIN directly. */
+		value = negative ? (uint64_t)(-(i + 1)) + 1 : (uint64_t)i;
+	}
 	else
-		snprintf(sbuf, sizeof(sbuf), "%" PRIu64, JC_INT(jso)->cint.c_uint64);
-	return printbuf_memappend(pb, sbuf, strlen(sbuf));
+		value = JC_INT(jso)->cint.c_uint64;
+
+	do
+	{
+		*--p = (char)('0' + value % 10);
+		value /= 10;
+	} while (value);
+	if (negative)
+		*--p = '-';
+	return printbuf_memappend(pb, p, (int)(end - p));
 }
 
 struct json_object *json_object_new_int(int32_t i)
