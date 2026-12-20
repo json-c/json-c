@@ -19,7 +19,6 @@ set(ALL_TEST_NAMES
     testReplaceExisting
     test_cast
     test_charcase
-    test_container_release
     test_compare
     test_deep_copy
     test_deep_nesting
@@ -37,7 +36,6 @@ set(ALL_TEST_NAMES
     test_printbuf
     test_set_serializer
     test_set_value
-    test_self_alias
     test_table_resize
     test_strerror
     test_util_file
@@ -76,6 +74,9 @@ endif()
 if (NOT DISABLE_JSON_POINTER)
     set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_json_pointer)
     set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_safe_json_pointer_set)
+    # These also check json_pointer_set()
+    set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_container_release)
+    set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_self_alias)
     if (NOT DISABLE_JSON_PATCH)
         set(ALL_TEST_NAMES ${ALL_TEST_NAMES} test_json_patch)
     endif()
