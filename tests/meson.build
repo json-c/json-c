@@ -44,14 +44,21 @@ test_cases = [
   ['test_util_file', 'test_util_file.expected'],
   ['test_visit', 'test_visit.expected'],
   ['test_object_iterator', 'test_object_iterator.expected'],
-  ['test_json_pointer', 'test_json_pointer.expected'],
-  ['test_safe_json_pointer_set', 'test_safe_json_pointer_set.expected'],
-  ['test_json_patch', 'test_json_patch.expected'],
 ]
 
 cloexec_threads = dependency('threads', required: false)
 if host_machine.system() != 'windows' and cloexec_threads.found()
   test_cases += [['test_util_file_cloexec', 'test_util_file_cloexec.expected', [cloexec_threads]]]
+endif
+
+if not get_option('disable_json_pointer')
+  test_cases += [
+    ['test_json_pointer', 'test_json_pointer.expected'],
+    ['test_safe_json_pointer_set', 'test_safe_json_pointer_set.expected'],
+  ]
+  if not get_option('disable_json_patch')
+    test_cases += [['test_json_patch', 'test_json_patch.expected']]
+  endif
 endif
 
 # Copy expected files and test data
