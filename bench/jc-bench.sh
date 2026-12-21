@@ -90,7 +90,7 @@ done
 echo
 
 # Identify "after" commit hash, in order of preference
-if [ -n "$after_arg" ] && [ "$after_arg" ] ; then
+if [ -n "$after_arg" ] && [ -d "$after_arg" ] ; then
 	# Use provided directory
 	after_src_dir="$after_arg"
 	after_commit=
