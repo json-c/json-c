@@ -536,7 +536,7 @@ json_bool json_object_has_embedded_nul(const struct json_object *jso)
 {
 	if (!jso)
 		return 0;
-	return jso->o_type & _json_type_embedded_nul;
+	return (jso->o_type & _json_type_embedded_nul) != 0;
 }
 
 void *json_object_get_userdata(json_object *jso)

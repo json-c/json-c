@@ -47,7 +47,7 @@ int main(void)
 	json_object_set_string(string, "a value that is too long for the inline buffer");
 	json_object_set_string_len(string, input, 3);
 	printf("nul in a separate buffer: has_embedded_nul=%d\n",
-	       json_object_has_embedded_nul(string) != 0);
+	       json_object_has_embedded_nul(string));
 	json_object_put(string);
 
 	struct json_tokener *tok;
