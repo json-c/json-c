@@ -158,6 +158,14 @@ static void test_wrong_inputs_set_with_limit_index(void)
 	assert(0 == json_pointer_set_with_limit_index(&jo1, "/foo/10", json_object_new_string("at_the_limit"), limit_index));
 	printf("PASSED - SET_LIMIT - Succeeded to set index 10 with limit 10\n");
 
+	// '-' append must also enforce limit_index (array length is now 11 > limit 10)
+	errno = 0;
+	jo2 = json_object_new_string("past_limit_append");
+	assert(0 != json_pointer_set_with_limit_index(&jo1, "/foo/-", jo2, limit_index));
+	assert(errno == EINVAL);
+	json_object_put(jo2);
+	printf("PASSED - SET_LIMIT - Failed to append via '-' beyond limit 10\n");
+
 	json_object_put(jo1);
 }
 

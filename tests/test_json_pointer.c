@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "json.h"
@@ -376,6 +377,61 @@ static void test_wrong_inputs_set(void)
 	json_object_put(jo1);
 }
 
+static void test_unescape_edge_cases_and_large_token(void)
+{
+	struct json_object *jo1 = json_object_new_object();
+	struct json_object *jo2 = NULL;
+	const size_t n_escapes = 50000;
+	char *large_ptr;
+	char *large_key;
+	size_t i;
+
+	assert(jo1 != NULL);
+
+	/* Verify RFC 6901 escape ordering (~1 before ~0, so ~01 -> ~1, not /) */
+	assert(0 == json_pointer_set(&jo1, "/~01", json_object_new_int(1)));
+	assert(0 == json_pointer_set(&jo1, "/~10", json_object_new_int(2)));
+	assert(0 == json_pointer_set(&jo1, "/~0~1", json_object_new_int(3)));
+	assert(0 == json_pointer_set(&jo1, "/~~1", json_object_new_int(4)));
+	assert(0 == json_pointer_set(&jo1, "/~00", json_object_new_int(5)));
+	assert(0 == json_pointer_set(&jo1, "/~", json_object_new_int(6)));
+
+	assert(json_object_object_get_ex(jo1, "~1", &jo2) && json_object_get_int(jo2) == 1);
+	assert(json_object_object_get_ex(jo1, "/0", &jo2) && json_object_get_int(jo2) == 2);
+	assert(json_object_object_get_ex(jo1, "~/", &jo2) && json_object_get_int(jo2) == 4);
+	assert(json_object_object_get_ex(jo1, "~0", &jo2) && json_object_get_int(jo2) == 5);
+	assert(json_object_object_get_ex(jo1, "~", &jo2) && json_object_get_int(jo2) == 6);
+
+	assert(0 == json_pointer_get(jo1, "/~01", &jo2) && json_object_get_int(jo2) == 1);
+	assert(0 == json_pointer_get(jo1, "/~10", &jo2) && json_object_get_int(jo2) == 2);
+	assert(0 == json_pointer_get(jo1, "/~0~1", &jo2) && json_object_get_int(jo2) == 4);
+	assert(0 == json_pointer_get(jo1, "/~00", &jo2) && json_object_get_int(jo2) == 5);
+	assert(0 == json_pointer_get(jo1, "/~", &jo2) && json_object_get_int(jo2) == 6);
+
+	/* Large escaped token should unescape in linear time without quadratic slowdown */
+	large_ptr = (char *)malloc(1 + n_escapes * 2 + 1);
+	large_key = (char *)malloc(n_escapes + 1);
+	assert(large_ptr != NULL && large_key != NULL);
+	large_ptr[0] = '/';
+	for (i = 0; i < n_escapes; i++)
+	{
+		large_ptr[1 + i * 2] = '~';
+		large_ptr[1 + i * 2 + 1] = (i & 1) ? '0' : '1';
+		large_key[i] = (i & 1) ? '~' : '/';
+	}
+	large_ptr[1 + n_escapes * 2] = '\0';
+	large_key[n_escapes] = '\0';
+
+	assert(0 == json_pointer_set(&jo1, large_ptr, json_object_new_int(42)));
+	assert(json_object_object_get_ex(jo1, large_key, &jo2) && json_object_get_int(jo2) == 42);
+	assert(0 == json_pointer_get(jo1, large_ptr, &jo2) && json_object_get_int(jo2) == 42);
+
+	free(large_ptr);
+	free(large_key);
+	json_object_put(jo1);
+	printf("PASSED - UNESCAPE - edge cases and large token\n");
+}
+
 int main(int argc, char **argv)
 {
 	test_example_get();
@@ -383,5 +439,6 @@ int main(int argc, char **argv)
 	test_wrong_inputs_get();
 	test_example_set();
 	test_wrong_inputs_set();
+	test_unescape_edge_cases_and_large_token();
 	return 0;
 }
