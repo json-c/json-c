@@ -23,8 +23,10 @@ static void test_read_valid_nested_with_fd(const char *testdir);
 static void test_read_eof_scalars(void);
 static void test_parse_from_fd_after_reset(void);
 static void test_read_nonexistant(void);
+static void test_read_empty(void);
 #ifndef _WIN32
 static void test_read_closed(void);
+static void test_read_nonblocking(void);
 static void test_read_eintr(void);
 #endif
 
@@ -165,9 +167,11 @@ int main(int argc, char **argv)
 	test_read_eof_scalars();
 	test_parse_from_fd_after_reset();
 	test_read_nonexistant();
+	test_read_empty();
 	#ifndef _WIN32
 	// Disabled because the Windows CRT causes a crash during this test that cannot be disabled/stopped/worked around
 	test_read_closed();
+	test_read_nonblocking();
 	#endif
 	test_write_to_file();
 	test_read_fd_equal(testdir);
@@ -323,6 +327,27 @@ static void test_read_nonexistant(void)
 		       json_util_get_last_err());
 	}
 }
+static void test_read_empty(void)
+{
+	/* Runs right after test_read_nonexistant(), so a missing error would
+	 * show that test's message instead. */
+	const char *filename = "empty.json";
+	int d = open(filename, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	assert(d >= 0);
+	assert(close(d) == 0);
+
+	json_object *jso = json_object_from_file(filename);
+	if (jso != NULL)
+	{
+		printf("FAIL: json_object_from_file(%s) returned %p when NULL expected\n", filename,
+		       (void *)jso);
+		json_object_put(jso);
+		return;
+	}
+	printf("OK: json_object_from_file(%s) correctly returned NULL: %s\n", filename,
+	       json_util_get_last_err());
+}
+
 #ifndef _WIN32
 static void test_read_closed(void)
 {
@@ -445,5 +470,38 @@ static void test_read_eintr(void)
 	printf("OK: json_object_from_fd survived EINTR, got: %s\n",
 	       json_object_to_json_string_ext(jso, JSON_C_TO_STRING_PLAIN));
 	json_object_put(jso);
+}
+#endif
+
+#ifndef _WIN32
+static void test_read_nonblocking(void)
+{
+	/* Part of a document in a non-blocking pipe whose writer is still open:
+	 * the read after it fails with EAGAIN. */
+	int p[2];
+	int fixed_d = 11;
+	json_object *jso;
+
+	assert(pipe(p) == 0);
+	/* Use a fixed fd number so the test output is consistent. */
+	assert(dup2(p[0], fixed_d) == fixed_d);
+	close(p[0]);
+	assert(fcntl(fixed_d, F_SETFL, O_NONBLOCK) == 0);
+	assert(write(p[1], "{\"a\":", 5) == 5);
+
+	jso = json_object_from_fd(fixed_d);
+	if (jso != NULL)
+	{
+		printf("FAIL: read from non-blocking fd returned %p when NULL expected\n",
+		       (void *)jso);
+		json_object_put(jso);
+	}
+	else
+	{
+		printf("OK: json_object_from_fd(non-blocking fd) correctly returned NULL: %s\n",
+		       json_util_get_last_err());
+	}
+	close(fixed_d);
+	close(p[1]);
 }
 #endif
