@@ -28,4 +28,7 @@ printf '123' | run_output_test -o "${TESTNAME}.3" ../apps/json_parse -N -n - || 
 echo "Testing bad file descriptor..."
 run_output_test -o "${TESTNAME}.4" --exit 1 ../apps/json_parse -N -n - <&- || _err=1
 
+echo "Testing a stream with top-level null values..."
+printf 'null\n{"a":1}\nnull' | run_output_test -o "${TESTNAME}.5" ../apps/json_parse -N - || _err=1
+
 exit $_err

@@ -97,10 +97,15 @@ static int parseit(int fd, int (*callback)(struct json_object *))
 
 	size_t total_bytes_parsed = 0;
 
-	while ((obj = json_tokener_parse_from_fd(tok, fd, &total_bytes_parsed)) != NULL || json_tokener_get_error(tok) == json_tokener_continue)
+	enum json_tokener_error jerr;
+	for (;;)
 	{
-		if (!obj)
+		obj = json_tokener_parse_from_fd(tok, fd, &total_bytes_parsed);
+		jerr = json_tokener_get_error(tok);
+		if (jerr == json_tokener_continue)
 			continue;
+		if (jerr != json_tokener_success)
+			break;
 		int cb_ret = callback(obj);
 		json_object_put(obj);
 		if (cb_ret != 0)
@@ -109,8 +114,7 @@ static int parseit(int fd, int (*callback)(struct json_object *))
 			return 1;
 		}
 	}
-	enum json_tokener_error jerr = json_tokener_get_error(tok);
-	if (jerr == json_tokener_success)
+	if (jerr == json_tokener_eof)
 	{
 		json_tokener_free(tok);
 		return 0;
@@ -136,12 +140,6 @@ static int parseit(int fd, int (*callback)(struct json_object *))
 
 static int showobj(struct json_object *new_obj)
 {
-	if (new_obj == NULL)
-	{
-		fprintf(stderr, "%s: Failed to parse\n", fname);
-		return 1;
-	}
-
 	fprintf(stderr, "Successfully parsed object from %s\n", fname);
 
 	if (show_output)
