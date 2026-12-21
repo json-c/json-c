@@ -85,6 +85,16 @@ struct json_object *json_object_from_fd_ex(int fd, int in_depth)
 		return NULL;
 	}
 	obj = json_tokener_parse_from_fd(tok, fd, NULL);
+	/* parse_from_fd() sets no error when it reaches the end of the input
+	 * without a value (json_tokener_eof) or with only a null
+	 * (json_tokener_success), or when a non-blocking fd has no data
+	 * (EAGAIN, json_tokener_continue). */
+	if (obj == NULL && (json_tokener_get_error(tok) == json_tokener_eof ||
+	                    json_tokener_get_error(tok) == json_tokener_success))
+		_json_c_set_last_err("json_object_from_fd_ex: input is empty or holds only null\n");
+	else if (obj == NULL && json_tokener_get_error(tok) == json_tokener_continue)
+		_json_c_set_last_err("json_object_from_fd_ex: error reading fd %d: %s\n", fd,
+		                     strerror(errno));
 
 	json_tokener_free(tok);
 	return obj;
