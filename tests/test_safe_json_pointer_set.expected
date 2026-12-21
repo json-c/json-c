@@ -20,6 +20,7 @@ PASSED - SET_WITH_LIMIT - failed with invalid array index'
 PASSED - SET_WITH_LIMIT - failed to set index to non-array
 PASSED - SET_LIMIT - Failed to set index 20 with limit 10
 PASSED - SET_LIMIT - Succeeded to set index 10 with limit 10
+PASSED - SET_LIMIT - Failed to append via '-' beyond limit 10
 PASSED - SET_WITH_CB - LOADED TEST JSON
 { "foo": [ "bar", "baz" ], "": 0, "a\/b": 1, "c%d": 2, "e^f": 3, "g|h": 4, "i\\j": 5, "k\"l": 6, " ": 7, "m~n": 8 }
 PASSED - SET_WITH_CB - This callback is called

@@ -40,3 +40,4 @@ PASSED - SET - failed 'cod' with path 'foo/bar'
 PASSED - SET - failed with invalid array index'
 PASSED - SET - failed with empty array index'
 PASSED - SET - failed to set index to non-array
+PASSED - UNESCAPE - edge cases and large token

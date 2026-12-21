@@ -30,18 +30,29 @@
  *   RFC 6901 - https://tools.ietf.org/html/rfc6901
  */
 
-static void string_replace_all_occurrences_with_char(char *s, const char *occur, char repl_char)
+/* Decode RFC 6901 reference token escapes in place in a single O(N) pass:
+ * "~1" -> '/', "~0" -> '~'.  Scanning left-to-right and consuming two bytes on
+ * "~0" or "~1" yields the same result as replacing "~1" before "~0" (e.g.
+ * "~01" decodes to "~1", not "/") without quadratic memmove() shifting.
+ */
+static void json_pointer_unescape_token(char *s)
 {
-	size_t slen = strlen(s);
-	size_t skip = strlen(occur) - 1; /* length of the occurrence, minus the char we're replacing */
-	char *p = s;
-	while ((p = strstr(p, occur)))
+	const char *src = s;
+	char *dst = s;
+
+	while (*src != '\0')
 	{
-		*p = repl_char;
-		p++;
-		slen -= skip;
-		memmove(p, (p + skip), slen - (p - s) + 1); /* includes null char too */
+		if (src[0] == '~' && (src[1] == '0' || src[1] == '1'))
+		{
+			*dst++ = (src[1] == '1') ? '/' : '~';
+			src += 2;
+		}
+		else
+		{
+			*dst++ = *src++;
+		}
 	}
+	*dst = '\0';
 }
 
 static int is_valid_index(const char *path, size_t *idx)
@@ -115,8 +126,7 @@ static int json_pointer_get_single_path(struct json_object *obj, char *path,
 	}
 
 	/* RFC states that we first must eval all ~1 then all ~0 */
-	string_replace_all_occurrences_with_char(path, "~1", '/');
-	string_replace_all_occurrences_with_char(path, "~0", '~');
+	json_pointer_unescape_token(path);
 
 	if (!json_object_object_get_ex(obj, path, value))
 	{
@@ -134,10 +144,12 @@ static int json_pointer_set_single_path(struct json_object *parent, const char *
 	if (json_object_is_type(parent, json_type_array))
 	{
 		size_t idx;
-		/* RFC (Chapter 4) states that '-' may be used to add new elements to an array */
+		/* RFC (Chapter 4) states that '-' may be used to add new elements to an array.
+		 * Route '-' through set_cb so index-limit and custom callbacks are enforced.
+		 */
 		if (path[0] == '-' && path[1] == '\0')
-			return json_object_array_add(parent, value);
-		if (!is_valid_index(path, &idx))
+			idx = json_object_array_length(parent);
+		else if (!is_valid_index(path, &idx))
 			return -1;
 		return set_cb(parent, NULL, idx, value, priv);
 	}
@@ -155,8 +167,7 @@ static int json_pointer_set_single_path(struct json_object *parent, const char *
 
 		if (key == NULL)
 			return -1;
-		string_replace_all_occurrences_with_char(key, "~1", '/');
-		string_replace_all_occurrences_with_char(key, "~0", '~');
+		json_pointer_unescape_token(key);
 
 		if (cb_handles_obj)
 			rc = set_cb(parent, key, (size_t)-1, value, priv);
@@ -176,36 +187,41 @@ static int json_pointer_set_single_path(struct json_object *parent, const char *
 static int json_pointer_result_get_recursive(struct json_object *obj, char *path,
                                              struct json_pointer_get_result *res)
 {
-	struct json_object *parent_obj = obj;
+	struct json_object *parent_obj = NULL;
 	size_t idx = 0;
 	char *endp;
 	int rc;
 
-	/* All paths (on each recursion level must have a leading '/' */
-	if (path[0] != '/')
+	for (;;)
 	{
-		errno = EINVAL;
-		return -1;
-	}
-	path++;
+		/* All paths (on each level) must have a leading '/' */
+		if (path[0] != '/')
+		{
+			errno = EINVAL;
+			return -1;
+		}
+		path++;
 
-	endp = strchr(path, '/');
-	if (endp)
-		*endp = '\0';
+		endp = strchr(path, '/');
+		if (endp)
+			*endp = '\0';
 
-	/* If we err-ed here, return here */
-	if ((rc = json_pointer_get_single_path(obj, path, &obj, &idx)))
-		return rc;
+		parent_obj = obj;
+		/* If we err-ed here, return here */
+		if ((rc = json_pointer_get_single_path(obj, path, &obj, &idx)))
+			return rc;
 
-	if (endp)
-	{
-		/* Put the slash back, so that the sanity check passes on next recursion level */
+		if (!endp)
+			break;
+
+		/* Put the slash back, so that the sanity check passes on next level */
 		*endp = '/';
-		return json_pointer_result_get_recursive(obj, endp, res);
+		path = endp;
 	}
 
-	/* We should be at the end of the recursion here */
-	if (res) {
+	/* We are at the end of the path here */
+	if (res)
+	{
 		res->parent = parent_obj;
 		res->obj = obj;
 		if (json_object_is_type(res->parent, json_type_array))
