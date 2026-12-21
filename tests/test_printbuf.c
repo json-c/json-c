@@ -122,6 +122,19 @@ static void test_printbuf_memappend(int *before_resize)
 	free(data);
 	printbuf_free(pb);
 
+	/* The size argument is an expression: all of it has to be compared
+	 * with the free space, or the buffer isn't grown before the copy. */
+	int whole = 1;
+	pb = printbuf_new();
+	data = malloc(*before_resize + 10);
+	memset(data, 'X', *before_resize + 10);
+	printbuf_memappend_fast(pb, data, whole ? *before_resize + 10 : 1);
+	printf("Append with a conditional size: %d, buffer large enough: %s\n", printbuf_length(pb),
+	       pb->size > printbuf_length(pb) ? "yes" : "no");
+
+	free(data);
+	printbuf_free(pb);
+
 #define SA_TEST_STR "XXXXXXXXXXXXXXXX"
 	pb = printbuf_new();
 	printbuf_strappend(pb, SA_TEST_STR);
