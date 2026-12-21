@@ -117,16 +117,16 @@ int test_json_patch_using_file(const char *testdir, const char *filename)
 		return 1;
 	}
 
-	json_object *extra;
-	if ((extra = json_tokener_parse_from_fd(tok, fd, NULL)) != NULL)
+	json_object *extra = json_tokener_parse_from_fd(tok, fd, NULL);
+	enum json_tokener_error jerr = json_tokener_get_error(tok);
+	if (jerr == json_tokener_success)
 	{
 		fprintf(stderr, "FAIL: extra object read from %s: %s\n", full_filename, json_object_to_json_string(extra));
 		json_object_put(extra);
 		json_object_put(jo);
 		return 1;
 	}
-	enum json_tokener_error jerr = json_tokener_get_error(tok);
-    	if (jerr != json_tokener_success)
+	if (jerr != json_tokener_eof)
 	{
 		fprintf(stderr, "FAIL: got error after first object in %s: %s\n", full_filename, json_tokener_error_desc(jerr));
 		json_object_put(jo);

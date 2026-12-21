@@ -43,6 +43,7 @@ enum json_tokener_error
 	json_tokener_error_size,   /* A string longer than INT32_MAX was passed as input */
 	json_tokener_error_memory, /* Failed to allocate memory */
 	json_tokener_error_io,     /* I/O operation failed */
+	json_tokener_eof,          /* No more values on the file descriptor */
 };
 
 /**
@@ -357,7 +358,9 @@ JSON_EXPORT struct json_object *json_tokener_parse_ex(struct json_tokener *tok, 
  * Call this function again to parse another object starting from those
  * bytes, and it will continue reading from the fd as needed.
  *
- * At EOF it returns NULL, and json_tokener_get_error() returns json_tokener_success.
+ * A parsed JSON null returns NULL with json_tokener_success. After the last
+ * value, clean EOF returns NULL with json_tokener_eof. Incomplete input
+ * still reports json_tokener_error_parse_eof.
  *
  * Errors reading from the fd are returned as json_tokener_error_io, with
  * errno left as read() returned it.

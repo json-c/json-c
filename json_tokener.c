@@ -121,7 +121,8 @@ static const char *json_tokener_errors[] = {
 	"invalid utf-8 string",
 	"buffer size overflow",
 	"out of memory",
-	"I/O error"
+	"I/O error",
+	"end of input"
 };
 /* clang-format on */
 
@@ -1593,9 +1594,9 @@ struct json_object *json_tokener_parse_from_fd(json_tokener *tok, int fd, size_t
 				*total_bytes_parsed += tok->char_offset;
 			tok->char_offset += prev_char_offset;
 		}
-		if (obj != NULL)
+		if (tok->err == json_tokener_success)
 		{
-			// Complete parse, return the json_object
+			// Complete value, including JSON null.
 
 			if (tok->char_offset == printbuf_length(tok->fd_pb))
 			{
@@ -1621,7 +1622,7 @@ struct json_object *json_tokener_parse_from_fd(json_tokener *tok, int fd, size_t
 			if (!json_tokener_is_parsing(tok))
 			{
 				// Nope, all done!
-				tok->err = json_tokener_success;
+				tok->err = json_tokener_eof;
 				return NULL;
 			}
 			else
