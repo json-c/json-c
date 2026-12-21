@@ -28,6 +28,7 @@ test_cases = [
   ['test_charcase', 'test_charcase.expected'],
   ['test_compare', 'test_compare.expected'],
   ['test_deep_copy', 'test_deep_copy.expected'],
+  ['test_deep_nesting', 'test_deep_nesting.expected'],
   ['test_double_serializer', 'test_double_serializer.expected'],
   ['test_embedded_nul', 'test_embedded_nul.expected'],
   ['test_float', 'test_float.expected'],
@@ -41,10 +42,26 @@ test_cases = [
   ['test_set_serializer', 'test_set_serializer.expected'],
   ['test_set_value', 'test_set_value.expected'],
   ['test_strerror', 'test_strerror.expected'],
+  ['test_table_resize', 'test_table_resize.expected'],
   ['test_util_file', 'test_util_file.expected'],
   ['test_visit', 'test_visit.expected'],
   ['test_object_iterator', 'test_object_iterator.expected'],
 ]
+
+# test_container_release uses json_pointer_set()
+if not get_option('disable_json_pointer')
+  test_cases += [['test_container_release', 'test_container_release.expected']]
+endif
+
+# test_tokener_oom and test_serialize_oom replace the C runtime allocator to
+# inject allocation failures; as in the CMake build, only run them where that
+# is reliable.
+if host_machine.system() not in ['windows', 'darwin']
+  test_cases += [
+    ['test_tokener_oom', 'test_tokener_oom.expected'],
+    ['test_serialize_oom', 'test_serialize_oom.expected'],
+  ]
+endif
 
 cloexec_threads = dependency('threads', required: false)
 if host_machine.system() != 'windows' and cloexec_threads.found()
