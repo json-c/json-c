@@ -257,6 +257,14 @@ if cc.has_link_argument(version_script_arg) or cc.has_multi_link_arguments(
   sym = [version_script_arg]
 endif
 
+# Resolve the library's own calls to its own functions, as CMakeLists.txt
+# does, so that a same-named function elsewhere in the program can't
+# replace them.
+bsymbolic_arg = '-Wl,-Bsymbolic-functions'
+if not get_option('disable_bsymbolic') and cc.has_link_argument(bsymbolic_arg)
+  sym += [bsymbolic_arg]
+endif
+
 # Source files
 sources = files(
   'arraylist.c', 'debug.c', 'json_c_version.c', 'json_object.c',
