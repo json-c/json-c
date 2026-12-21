@@ -224,13 +224,17 @@ static int get_dev_random_seed(int *seed)
 	DEBUG_SEED("get_dev_random_seed");
 
 	struct stat buf;
+	int open_flags = O_RDONLY;
+#ifdef O_CLOEXEC
+	open_flags |= O_CLOEXEC;
+#endif
 	if (stat(dev_random_file, &buf))
 		return -1;
 	if ((buf.st_mode & S_IFCHR) == 0)
 		return -1;
 
 	/* coverity[toctou] */
-	int fd = open(dev_random_file, O_RDONLY);
+	int fd = open(dev_random_file, open_flags);
 	if (fd < 0)
 	{
 		fprintf(stderr, "error opening %s: %s", dev_random_file, strerror(errno));
