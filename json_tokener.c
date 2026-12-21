@@ -30,6 +30,7 @@
 #include "unistd_compat.h"
 
 #include "debug.h"
+#include "json_c_initializer.h"
 #include "json_inttypes.h"
 #include "json_object.h"
 #include "json_object_private.h"
@@ -342,6 +343,16 @@ struct json_object *json_tokener_parse_verbose(const char *str, enum json_tokene
  * Freed on library unload by json_tokener_locale_fini().
  */
 static locale_t c_numeric_locale = (locale_t)0;
+
+/* Create the locale when the library is loaded, before any thread can call
+ * json_tokener_parse_ex(), so that threads only ever read c_numeric_locale.
+ * If a parse runs first (e.g. from another initializer), it is created on
+ * first use.
+ */
+JSON_C_INITIALIZER(json_tokener_locale_init)
+{
+	c_numeric_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+}
 #endif /* HAVE_USELOCALE */
 
 struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *str, int len)
