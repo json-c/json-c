@@ -211,7 +211,7 @@ int main(int argc, char **argv)
 	else
 		printf("Comparing different objects is incorrect\n");
 
-	/* iterate over jso2 keys to see if any exist that are not in jso1 */
+	/* obj2 has an extra member */
 	json_object_object_add(obj2, "test3", json_object_new_int(320));
 	json_object_object_add(obj2, "test6", json_object_new_int(321));
 	if (!json_object_equal(obj1, obj2))
@@ -219,17 +219,24 @@ int main(int argc, char **argv)
 	else
 		printf("Comparing different objects is incorrect\n");
 
-	/* iterate over jso1 keys and see if they exist in jso1 */
+	/* Restore equality, then give obj1 an extra member. */
 	json_object_object_add(obj1, "test6", json_object_new_int(321));
 	if (json_object_equal(obj1, obj2))
 		printf("Comparing different objects is correct\n");
 	else
 		printf("Comparing different objects is incorrect\n");
-	json_object_object_add(obj1, "test7", json_object_new_int(322));
+	json_object_object_add(obj1, "test7", NULL);
 	if (!json_object_equal(obj1, obj2))
 		printf("Comparing different objects is correct\n");
 	else
 		printf("Comparing different objects is incorrect\n");
+
+	/* Equal member counts, but a missing key is different from a null value. */
+	json_object_object_add(obj2, "test8", NULL);
+	if (!json_object_equal(obj1, obj2))
+		printf("Comparing objects with null values under different keys is correct\n");
+	else
+		printf("Comparing objects with null values under different keys is incorrect\n");
 
 	json_object_put(obj1);
 	json_object_put(obj2);

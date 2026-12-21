@@ -25,6 +25,7 @@ Comparing different objects is correct
 Comparing different objects is correct
 Comparing different objects is correct
 Comparing different objects is correct
+Comparing objects with null values under different keys is correct
 JSON integer and NULL comparison is correct
 JSON NULL and double comparison is correct
 JSON integer and double comparison is correct
