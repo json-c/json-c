@@ -3,7 +3,7 @@ option('disable_bsymbolic', type: 'boolean', value: false, description: 'Avoid l
 option('disable_thread_local_storage', type: 'boolean', value: false, description: 'Disable Thread-Local Storage')
 option('enable_rdrand', type: 'boolean', value: false, description: 'Enable RDRAND Hardware RNG')
 option('enable_threading', type: 'boolean', value: false, description: 'Enable partial threading support')
-option('override_get_random_seed', type: 'boolean', value: false, description: 'Override json_c_get_random_seed()')
+option('override_get_random_seed', type: 'string', value: '', description: 'A single line of code to use instead of the default json_c_get_random_seed()')
 option('extra_libs', type: 'boolean', value: true, description: 'Allow linking extra libraries like libbsd')
 option('disable_json_pointer', type: 'boolean', value: false, description: 'Disable JSON pointer support')
 option('disable_json_patch', type: 'boolean', value: false, description: 'Disable JSON patch support')

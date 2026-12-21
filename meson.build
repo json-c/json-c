@@ -179,7 +179,7 @@ endif
 if get_option('enable_rdrand')
   conf_data.set('ENABLE_RDRAND', 1)
 endif
-if get_option('override_get_random_seed')
+if get_option('override_get_random_seed') != ''
   conf_data.set('OVERRIDE_GET_RANDOM_SEED', get_option('override_get_random_seed'))
 endif
 if get_option('enable_threading')
