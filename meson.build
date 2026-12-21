@@ -215,8 +215,10 @@ json_configure_header = configure_file(
 
 jhconf_data = configuration_data()
 
+# json_patch is only built (and json_patch.h installed) with json_pointer
 jhconf_data.set('JSON_H_JSON_PATCH',
-  get_option('disable_json_patch') ? '' : '#include "json_patch.h"'
+  (get_option('disable_json_pointer') or get_option('disable_json_patch')) ?
+    '' : '#include "json_patch.h"'
 )
 
 jhconf_data.set('JSON_H_JSON_POINTER',
