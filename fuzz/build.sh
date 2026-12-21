@@ -22,18 +22,21 @@ cd build
 cmake -DBUILD_SHARED_LIBS=OFF ..
 make -j"$(nproc)"
 
-LIB=$(pwd)/libjson-c.a
+# json.h and json_config.h are generated here
+BUILD=$(pwd)
+LIB=$BUILD/libjson-c.a
 cd ..
 
 # These seem to be set externally, but let's assign defaults to
 # make it possible to at least partially test this standalone.
 : "${SRC:=$(dirname "$0")}"
 : "${OUT:=$SRC/out}"
-: "${CXX:=gcc}"
+: "${CXX:=clang++}"
 : "${CXXFLAGS:=}"
+: "${LIB_FUZZING_ENGINE:=-fsanitize=fuzzer}"
 
 [ -d "$OUT" ] || mkdir "$OUT"
-cp "$SRC/*.dict" "$OUT/."
+cp "$SRC"/*.dict "$OUT/."
 
 # XXX this doesn't seem to make much sense, since $SRC is presumably
 # the "fuzz" directory, which is _inside_ the json-c repo, rather than
@@ -46,7 +49,9 @@ set -x
 set -v
 for f in "$SRC"/*_fuzzer.cc; do
     fuzzer=$(basename "$f" _fuzzer.cc)
-    "$CXX" "$CXXFLAGS" -std=c++11 "-I$INCS" \
+    # CXXFLAGS and LIB_FUZZING_ENGINE may hold several options
+    # shellcheck disable=SC2086
+    "$CXX" $CXXFLAGS -std=c++11 "-I$INCS" "-I$BUILD" \
          "$SRC/${fuzzer}_fuzzer.cc" -o "$OUT/${fuzzer}_fuzzer" \
-         -lFuzzingEngine "$LIB"
+         $LIB_FUZZING_ENGINE "$LIB"
 done
