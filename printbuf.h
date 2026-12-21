@@ -57,19 +57,19 @@ JSON_EXPORT struct printbuf *printbuf_new(void);
  */
 JSON_EXPORT int printbuf_memappend(struct printbuf *p, const char *buf, int size);
 
-#define printbuf_memappend_fast(p, bufptr, bufsize)                  \
-	do                                                           \
-	{                                                            \
-		if ((p->size - p->bpos) > bufsize)                   \
-		{                                                    \
-			memcpy(p->buf + p->bpos, (bufptr), bufsize); \
-			p->bpos += bufsize;                          \
-			p->buf[p->bpos] = '\0';                      \
-		}                                                    \
-		else                                                 \
-		{                                                    \
-			printbuf_memappend(p, (bufptr), bufsize);    \
-		}                                                    \
+#define printbuf_memappend_fast(p, bufptr, bufsize)                        \
+	do                                                                 \
+	{                                                                  \
+		if (((p)->size - (p)->bpos) > (bufsize))                   \
+		{                                                          \
+			memcpy((p)->buf + (p)->bpos, (bufptr), (bufsize)); \
+			(p)->bpos += (bufsize);                            \
+			(p)->buf[(p)->bpos] = '\0';                        \
+		}                                                          \
+		else                                                       \
+		{                                                          \
+			printbuf_memappend((p), (bufptr), (bufsize));      \
+		}                                                          \
 	} while (0)
 
 #define printbuf_length(p) ((p)->bpos)
