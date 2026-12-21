@@ -412,6 +412,9 @@ static void test_read_eintr(void)
 	assert(sigaction(SIGALRM, &sa, NULL) == 0);
 	assert(pipe(p) == 0);
 
+	/* Don't let the child inherit unwritten output: valgrind's
+	 * --run-libc-freeres flushes it again when the child calls _exit(). */
+	fflush(stdout);
 	pid = fork();
 	assert(pid >= 0);
 	if (pid == 0)
