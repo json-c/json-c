@@ -1696,7 +1696,10 @@ const char *json_object_get_bytes(const json_object *jso, size_t *lenp)
 	switch (jso->o_type & _json_type_mask)
 	{
 	case json_type_string:
-		*lenp = _json_object_get_string_len(JC_STRING_C(jso));
+		/* Callers that only want the pointer may pass a NULL lenp, like the
+		 * other length out-parameters in this API. */
+		if (lenp)
+			*lenp = _json_object_get_string_len(JC_STRING_C(jso));
 		return get_string_component(jso);
 	default: return 0;
 	}

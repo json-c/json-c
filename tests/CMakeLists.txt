@@ -25,6 +25,7 @@ set(ALL_TEST_NAMES
     test_double_serializer
     test_embedded_nul
     test_float
+    test_get_bytes
     test_int_add
     test_int_get
     test_locale
