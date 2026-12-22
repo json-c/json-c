@@ -536,7 +536,10 @@ json_bool json_object_has_embedded_nul(const struct json_object *jso)
 {
 	if (!jso)
 		return 0;
-	return jso->o_type & _json_type_embedded_nul;
+	/* The flag is a bit in o_type, so mask it down to the 0 or 1 that the
+	 * documentation promises.  Returning the raw bit broke callers that
+	 * compared the result against 1. */
+	return (jso->o_type & _json_type_embedded_nul) ? 1 : 0;
 }
 
 void *json_object_get_userdata(json_object *jso)
