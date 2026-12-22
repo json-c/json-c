@@ -36,6 +36,7 @@ set(ALL_TEST_NAMES
     test_printbuf
     test_set_serializer
     test_set_value
+    test_set_string_len_neg
     test_table_resize
     test_strerror
     test_util_file
