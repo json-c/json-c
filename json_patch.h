@@ -82,13 +82,22 @@ JSON_EXPORT int json_patch_apply_free(struct json_object *copy_from, struct json
                                  struct json_object **base, struct json_patch_error *patch_error);
 
 
+/* C89 compilers such as VS2013 have no "inline" keyword, so the helper below
+ * is plain static there, like the inline helpers in linkhash.h. */
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L))
+#define _JSON_PATCH_INLINE
+#else
+#define _JSON_PATCH_INLINE inline
+#endif
+
 /**
  * Like json_patch_apply_free() but patch is not freed on return, and
  * values added and replaced are copied from the patch object.
  *
  * @deprecated see json_patch_apply_free() instead
  */
-static inline int json_patch_apply_nofree(struct json_object *copy_from, struct json_object *patch,
+static _JSON_PATCH_INLINE int json_patch_apply_nofree(struct json_object *copy_from,
+                                 struct json_object *patch,
                                  struct json_object **base, struct json_patch_error *patch_error)
 {
 	json_object_get(patch);
@@ -98,6 +107,8 @@ static inline int json_patch_apply_nofree(struct json_object *copy_from, struct 
  * @deprecated see json_patch_apply_free() instead
  */
 #define json_patch_apply json_patch_apply_nofree
+
+#undef _JSON_PATCH_INLINE
 
 #ifdef __cplusplus
 }
