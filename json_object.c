@@ -1771,7 +1771,15 @@ int json_object_set_string(json_object *jso, const char *s)
 
 int json_object_set_string_len(json_object *jso, const char *s, int len)
 {
-	json_bool has_embedded_nul = strnlen(s, len) < (unsigned int)len;
+	json_bool has_embedded_nul;
+
+	/* Validate len before scanning s with it: a negative length reaches
+	 * strnlen() as SIZE_MAX, which reads past the end of a buffer that is not
+	 * nul terminated.  _json_object_set_string_len() rejects such lengths
+	 * already, but only after this scan. */
+	if (len < 0)
+		return 0;
+	has_embedded_nul = strnlen(s, len) < (unsigned int)len;
 	return _json_object_set_string_len(jso, s, len, has_embedded_nul);
 }
 
