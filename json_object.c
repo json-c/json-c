@@ -662,63 +662,190 @@ static int indent(struct printbuf *pb, int level, int flags)
 	return 0;
 }
 
-/* json_object_object */
+/* json_object_object / json_object_array */
+
+/*
+ * Serialize a container tree iteratively, with an explicit heap-allocated
+ * stack, instead of recursing once per nesting level.  Deeply nested
+ * objects built through the API (the parser caps its own depth) used to
+ * overflow the C stack here; see issue #1024.  There is no depth limit:
+ * the stack grows as needed and only allocation failure makes this fail,
+ * through the same -1 return the recursive version used for printbuf
+ * failures.
+ *
+ * Only children using the default object/array serializers are walked;
+ * scalars and containers with a custom serializer are still serialized by
+ * calling their serializer directly, exactly as before.
+ */
+struct json_serializer_frame
+{
+	struct json_object *jso;
+	struct lh_entry *entry; /* next object entry to emit, objects only */
+	size_t idx;             /* next array index to emit, arrays only */
+	int level;
+	int had_children;
+	int opened;
+};
+
+static int json_object_container_to_json_string(struct json_object *jso, struct printbuf *pb,
+                                                int level, int flags)
+{
+	/* Shallow trees, the common case, need no allocation at all. */
+	struct json_serializer_frame initial[16];
+	struct json_serializer_frame *stack = initial;
+	size_t depth = 0, capacity = sizeof(initial) / sizeof(initial[0]);
+	struct json_object *pending = jso;
+
+#define CHECKED(expr)                                                                              \
+	do                                                                                         \
+	{                                                                                          \
+		if ((expr) < 0)                                                                    \
+			goto fail;                                                                 \
+	} while (0)
+
+	for (;;)
+	{
+		struct json_serializer_frame *frame;
+		struct json_object *child = pending;
+		int is_object;
+
+		pending = NULL;
+		if (child != NULL)
+		{
+			if (depth == capacity)
+			{
+				struct json_serializer_frame *new_stack;
+				size_t new_capacity = capacity * 2;
+				if (new_capacity < capacity ||
+				    new_capacity > (size_t)-1 / sizeof(*stack))
+					goto fail;
+				if (stack == initial)
+				{
+					new_stack = malloc(new_capacity * sizeof(*stack));
+					if (new_stack != NULL)
+						memcpy(new_stack, stack, depth * sizeof(*stack));
+				}
+				else
+				{
+					new_stack = realloc(stack, new_capacity * sizeof(*stack));
+				}
+				if (new_stack == NULL)
+					goto fail;
+				stack = new_stack;
+				capacity = new_capacity;
+			}
+			frame = &stack[depth++];
+			frame->jso = child;
+			frame->entry = NULL;
+			frame->idx = 0;
+			frame->level = (depth == 1) ? level : stack[depth - 2].level + 1;
+			frame->had_children = 0;
+			frame->opened = 0;
+			continue;
+		}
+
+		frame = &stack[depth - 1];
+		is_object = (frame->jso->o_type == json_type_object);
+		if (!frame->opened)
+		{
+			frame->opened = 1;
+			CHECKED(printbuf_memappend(pb, is_object ? "{" /*}*/ : "[", 1));
+			if (is_object)
+				frame->entry = lh_table_head(json_object_get_object(frame->jso));
+			continue;
+		}
+
+		if (is_object && frame->entry != NULL)
+		{
+			const char *key = (const char *)lh_entry_k(frame->entry);
+			child = (struct json_object *)lh_entry_v(frame->entry);
+			frame->entry = lh_entry_next(frame->entry);
+			if (frame->had_children)
+				CHECKED(printbuf_strappend(pb, ","));
+			if (flags & JSON_C_TO_STRING_PRETTY)
+				CHECKED(printbuf_strappend(pb, "\n"));
+			frame->had_children = 1;
+			if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
+				CHECKED(printbuf_strappend(pb, " "));
+			CHECKED(indent(pb, frame->level + 1, flags));
+			if (flags & JSON_C_TO_STRING_COLOR)
+				CHECKED(printbuf_strappend(pb, ANSI_COLOR_FG_BLUE));
+			CHECKED(printbuf_strappend(pb, "\""));
+			CHECKED(json_escape_str(pb, key, strlen(key), flags));
+			CHECKED(printbuf_strappend(pb, "\""));
+			if (flags & JSON_C_TO_STRING_COLOR)
+				CHECKED(printbuf_strappend(pb, ANSI_COLOR_RESET));
+			CHECKED(printbuf_memappend(pb, (flags & JSON_C_TO_STRING_SPACED) ? ": " : ":",
+			                           (flags & JSON_C_TO_STRING_SPACED) ? 2 : 1));
+		}
+		else if (!is_object && frame->idx < json_object_array_length(frame->jso))
+		{
+			child = json_object_array_get_idx(frame->jso, frame->idx++);
+			if (frame->had_children)
+				CHECKED(printbuf_strappend(pb, ","));
+			if (flags & JSON_C_TO_STRING_PRETTY)
+				CHECKED(printbuf_strappend(pb, "\n"));
+			frame->had_children = 1;
+			if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
+				CHECKED(printbuf_strappend(pb, " "));
+			CHECKED(indent(pb, frame->level + 1, flags));
+		}
+		else
+		{
+			/* No children left: close this container and resume its parent. */
+			if ((flags & JSON_C_TO_STRING_PRETTY) && frame->had_children)
+			{
+				CHECKED(printbuf_strappend(pb, "\n"));
+				CHECKED(indent(pb, frame->level, flags));
+			}
+			if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
+				CHECKED(printbuf_memappend(pb, is_object ? /*{*/ " }" : " ]", 2));
+			else
+				CHECKED(printbuf_memappend(pb, is_object ? /*{*/ "}" : "]", 1));
+			if (--depth == 0)
+				break;
+			continue;
+		}
+
+		if (child == NULL)
+		{
+			if (flags & JSON_C_TO_STRING_COLOR)
+				CHECKED(printbuf_strappend(pb, ANSI_COLOR_FG_MAGENTA));
+			CHECKED(printbuf_strappend(pb, "null"));
+			if (flags & JSON_C_TO_STRING_COLOR)
+				CHECKED(printbuf_strappend(pb, ANSI_COLOR_RESET));
+		}
+		else if (child->_to_json_string == &json_object_object_to_json_string ||
+		         child->_to_json_string == &json_object_array_to_json_string)
+		{
+			pending = child; /* push it on the next iteration */
+		}
+		else
+		{
+			CHECKED(child->_to_json_string(child, pb, frame->level + 1, flags));
+		}
+	}
+	if (stack != initial)
+		free(stack);
+	return 0;
+
+fail:
+	if (stack != initial)
+		free(stack);
+	return -1;
+#undef CHECKED
+}
 
 static int json_object_object_to_json_string(struct json_object *jso, struct printbuf *pb,
                                              int level, int flags)
 {
-	int had_children = 0;
-	struct json_object_iter iter;
+	return json_object_container_to_json_string(jso, pb, level, flags);
+}
 
-	printbuf_strappend_checked(pb, "{" /*}*/);
-	json_object_object_foreachC(jso, iter)
-	{
-		if (had_children)
-		{
-			printbuf_strappend_checked(pb, ",");
-		}
-		if (flags & JSON_C_TO_STRING_PRETTY)
-			printbuf_strappend_checked(pb, "\n");
-		had_children = 1;
-		if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-			printbuf_strappend_checked(pb, " ");
-		if (indent(pb, level + 1, flags) < 0)
-			return -1;
-		if (flags & JSON_C_TO_STRING_COLOR)
-			printbuf_strappend_checked(pb, ANSI_COLOR_FG_BLUE);
-
-		printbuf_strappend_checked(pb, "\"");
-		if (json_escape_str(pb, iter.key, strlen(iter.key), flags) < 0)
-			return -1;
-		printbuf_strappend_checked(pb, "\"");
-
-		if (flags & JSON_C_TO_STRING_COLOR)
-			printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
-
-		if (flags & JSON_C_TO_STRING_SPACED)
-			printbuf_strappend_checked(pb, ": ");
-		else
-			printbuf_strappend_checked(pb, ":");
-
-		if (iter.val == NULL) {
-			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend_checked(pb, ANSI_COLOR_FG_MAGENTA);
-			printbuf_strappend_checked(pb, "null");
-			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
-		} else if (iter.val->_to_json_string(iter.val, pb, level + 1, flags) < 0)
-			return -1;
-	}
-	if ((flags & JSON_C_TO_STRING_PRETTY) && had_children)
-	{
-		printbuf_strappend_checked(pb, "\n");
-		if (indent(pb, level, flags) < 0)
-			return -1;
-	}
-	if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-		return printbuf_strappend(pb, /*{*/ " }");
-	else
-		return printbuf_strappend(pb, /*{*/ "}");
+static int json_object_array_to_json_string(struct json_object *jso, struct printbuf *pb, int level,
+                                            int flags)
+{
+	return json_object_container_to_json_string(jso, pb, level, flags);
 }
 
 static void json_object_lh_entry_free(struct lh_entry *ent)
@@ -1777,51 +1904,6 @@ int json_object_set_string_len(json_object *jso, const char *s, int len)
 
 /* json_object_array */
 
-static int json_object_array_to_json_string(struct json_object *jso, struct printbuf *pb, int level,
-                                            int flags)
-{
-	int had_children = 0;
-	size_t ii, array_len;
-
-	printbuf_strappend_checked(pb, "[");
-	array_len = json_object_array_length(jso);
-	for (ii = 0; ii < array_len; ii++)
-	{
-		struct json_object *val;
-		if (had_children)
-		{
-			printbuf_strappend_checked(pb, ",");
-		}
-		if (flags & JSON_C_TO_STRING_PRETTY)
-			printbuf_strappend_checked(pb, "\n");
-		had_children = 1;
-		if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-			printbuf_strappend_checked(pb, " ");
-		if (indent(pb, level + 1, flags) < 0)
-			return -1;
-		val = json_object_array_get_idx(jso, ii);
-		if (val == NULL) {
-
-			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend_checked(pb, ANSI_COLOR_FG_MAGENTA);
-			printbuf_strappend_checked(pb, "null");
-			if (flags & JSON_C_TO_STRING_COLOR)
-				printbuf_strappend_checked(pb, ANSI_COLOR_RESET);
-
-		} else if (val->_to_json_string(val, pb, level + 1, flags) < 0)
-			return -1;
-	}
-	if ((flags & JSON_C_TO_STRING_PRETTY) && had_children)
-	{
-		printbuf_strappend_checked(pb, "\n");
-		if (indent(pb, level, flags) < 0)
-			return -1;
-	}
-
-	if (flags & JSON_C_TO_STRING_SPACED && !(flags & JSON_C_TO_STRING_PRETTY))
-		return printbuf_strappend(pb, " ]");
-	return printbuf_strappend(pb, "]");
-}
 
 static void json_object_array_entry_free(void *data)
 {
