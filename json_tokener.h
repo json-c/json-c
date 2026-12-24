@@ -121,6 +121,7 @@ struct json_tokener
 	// Note: char quote_char used to be here
 	unsigned char single_quote: 1;
 	unsigned char has_embedded_nul: 1;
+	unsigned char number_is_exponent: 1;
 	unsigned char read_returned_eof : 1;
 	struct json_tokener_srec *stack;
 	int flags;
