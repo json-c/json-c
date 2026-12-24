@@ -148,6 +148,66 @@ int test_json_patch_using_file(const char *testdir, const char *filename)
 	return test_result;
 }
 
+static void note_freed(struct json_object *jso, void *userdata)
+{
+	(void)jso;
+	++*(int *)userdata;
+}
+
+/* A failed move keeps the moved value in the document: it is not freed, and
+ * an object member is put back at the end of its object.
+ */
+static const struct failed_move
+{
+	const char *label;
+	const char *doc;
+	const char *patch;
+	const char *from;
+	const char *expected;
+} failed_moves[] = {
+    {"failed move of an object member to an array index out of range",
+     "{\"x\":{\"k\":1},\"arr\":[1,2]}", "[{\"op\":\"move\",\"from\":\"/x\",\"path\":\"/arr/9\"}]",
+     "/x", "{\"arr\":[1,2],\"x\":{\"k\":1}}"},
+    {"failed move of an object member to a missing parent", "{\"x\":{\"k\":1},\"arr\":[1,2]}",
+     "[{\"op\":\"move\",\"from\":\"/x\",\"path\":\"/nope/y\"}]", "/x",
+     "{\"arr\":[1,2],\"x\":{\"k\":1}}"},
+    {"failed move of an array element puts it back at its index", "{\"arr\":[1,2,3]}",
+     "[{\"op\":\"move\",\"from\":\"/arr/1\",\"path\":\"/arr/9\"}]", "/arr/1", "{\"arr\":[1,2,3]}"},
+    {"failed move with a raw ~ in from keeps the member", "{\"~\":{\"b\":{\"k\":1}},\"z\":2}",
+     "[{\"op\":\"move\",\"from\":\"/~\",\"path\":\"/~0/b/x\"}]", "/~",
+     "{\"z\":2,\"~\":{\"b\":{\"k\":1}}}"},
+};
+
+static void test_failed_move_keeps_document(const struct failed_move *t)
+{
+	struct json_object *base = json_tokener_parse(t->doc);
+	struct json_object *patch = json_tokener_parse(t->patch);
+	struct json_object *src = NULL;
+	struct json_patch_error jperr;
+	int freed = 0;
+	const char *after;
+	int rc;
+
+	assert(base != NULL && patch != NULL);
+	assert(json_pointer_get(base, t->from, &src) == 0);
+	json_object_set_userdata(src, &freed, note_freed);
+
+	rc = json_patch_apply_free(NULL, patch, &base, &jperr);
+	assert(rc == -1);
+	assert(jperr.errno_code != 0);
+	assert(strcmp(jperr.errmsg, "Failed to set value at path referenced by 'path' field") == 0);
+	after = json_object_to_json_string_ext(base, JSON_C_TO_STRING_PLAIN);
+	if (strcmp(after, t->expected) != 0)
+		fprintf(stderr, "FAIL: %s: document is %s, expected %s\n", t->label, after,
+		        t->expected);
+	assert(strcmp(after, t->expected) == 0);
+	assert(freed == 0);
+
+	json_object_put(base);
+	assert(freed == 1);
+	printf("Testing %s : OK\n", t->label);
+}
+
 int main(int argc, char **argv)
 {
 	const char *testdir;
@@ -276,6 +336,11 @@ int main(int argc, char **argv)
 		json_object_put(res);
 		json_object_put(doc);
 		printf("Testing add nested shared value cycle prevention : OK\n");
+	}
+	{
+		size_t ii;
+		for (ii = 0; ii < sizeof(failed_moves) / sizeof(failed_moves[0]); ii++)
+			test_failed_move_keeps_document(&failed_moves[ii]);
 	}
 	return exitcode;
 }

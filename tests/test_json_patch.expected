@@ -230,3 +230,7 @@ Testing add and replace deep copy isolation : OK
 Testing single-use json_patch_apply_free ownership transfer : OK
 Testing add shared value cycle prevention : OK
 Testing add nested shared value cycle prevention : OK
+Testing failed move of an object member to an array index out of range : OK
+Testing failed move of an object member to a missing parent : OK
+Testing failed move of an array element puts it back at its index : OK
+Testing failed move with a raw ~ in from keeps the member : OK
