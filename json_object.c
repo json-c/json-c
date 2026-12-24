@@ -1290,7 +1290,8 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
                                                     int level, int flags, const char *format)
 {
 	struct json_object_double *jsodbl = JC_DOUBLE(jso);
-	char buf[128], *p, *q;
+	char stack_buf[128], *buf = stack_buf, *p, *q;
+	size_t buf_size = sizeof(stack_buf);
 	int size;
 	/* Although JSON RFC does not support
 	 * NaN or Infinity as numeric values
@@ -1299,14 +1300,14 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 	 */
 	if (isnan(jsodbl->c_double))
 	{
-		size = snprintf(buf, sizeof(buf), "NaN");
+		size = snprintf(buf, buf_size, "NaN");
 	}
 	else if (isinf(jsodbl->c_double))
 	{
 		if (jsodbl->c_double > 0)
-			size = snprintf(buf, sizeof(buf), "Infinity");
+			size = snprintf(buf, buf_size, "Infinity");
 		else
-			size = snprintf(buf, sizeof(buf), "-Infinity");
+			size = snprintf(buf, buf_size, "-Infinity");
 	}
 	else
 	{
@@ -1326,10 +1327,27 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			else
 				format = std_format;
 		}
-		size = snprintf(buf, sizeof(buf), format, jsodbl->c_double);
+		size = snprintf(buf, buf_size, format, jsodbl->c_double);
 
-		if (size < 0)
+		if (size < 0 || size > INT_MAX - 2)
 			return -1;
+
+		if ((size_t)size >= buf_size)
+		{
+			/* The text does not fit stack_buf. Format it again into a buffer that holds
+			 * the text, the ".0" added below and the terminating NUL.
+			 */
+			buf_size = (size_t)size + 3;
+			buf = malloc(buf_size);
+			if (!buf)
+				return -1;
+			size = snprintf(buf, buf_size, format, jsodbl->c_double);
+			if (size < 0 || (size_t)size >= buf_size - 2)
+			{
+				free(buf);
+				return -1;
+			}
+		}
 
 		p = strchr(buf, ',');
 		if (p)
@@ -1343,7 +1361,7 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 		looks_numeric = /* Looks like *some* kind of number */
 		    is_plain_digit(buf[0]) || (size > 1 && buf[0] == '-' && is_plain_digit(buf[1]));
 
-		if (size < (int)sizeof(buf) - 2 && looks_numeric && !p && /* Has no decimal point */
+		if ((size_t)size < buf_size - 2 && looks_numeric && !p && /* Has no decimal point */
 		    strchr(buf, 'e') == NULL && /* Not scientific notation */
 		    strchr(buf, 'E') == NULL &&
 		    format_drops_decimals)
@@ -1372,15 +1390,10 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 		}
 	}
 	// although unlikely, snprintf can fail
-	if (size < 0)
-		return -1;
-
-	if (size >= (int)sizeof(buf))
-		// The standard formats are guaranteed not to overrun the buffer,
-		// but if a custom one happens to do so, just silently truncate.
-		size = sizeof(buf) - 1;
-	if (printbuf_memappend(pb, buf, size) < 0)
-		return -1;
+	if (size < 0 || printbuf_memappend(pb, buf, size) < 0)
+		size = -1;
+	if (buf != stack_buf)
+		free(buf);
 	return size;
 }
 
