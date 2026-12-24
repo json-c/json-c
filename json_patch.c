@@ -308,6 +308,7 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	const char *from_s;
 	size_t from_s_len;
 	size_t path_len;
+	char *from_key = NULL;
 	int add = 1;
 	int rc;
 
@@ -389,8 +390,20 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	} else {
 		json_object_get(from.obj);
 		value = from.obj;
+		/* Removing a member frees its key, so keep a copy to put it back. */
+		if (!json_object_is_type(from.parent, json_type_array))
+		{
+			from_key = strdup(from.key_in_parent);
+			if (from_key == NULL)
+			{
+				json_object_put(value);
+				_set_err(ENOMEM, "Unable to move value referenced by 'from' field");
+				return -1;
+			}
+		}
 		rc = __json_patch_apply_remove(&from);
 		if (rc < 0) {
+			free(from_key);
 			json_object_put(value);
 			return rc;
 		}
@@ -401,9 +414,19 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	rc = json_pointer_set_with_cb(res, path, value, array_set_cb, 0, array_set_priv);
 	if (rc)
 	{
+		int restored = -1;
+
 		_set_err(errno, "Failed to set value at path referenced by 'path' field");
-		json_object_put(value);
+		/* Restore the source after a failed set when allocation permits. */
+		if (from_key != NULL)
+			restored = json_object_object_add(from.parent, from_key, value);
+		else if (move)
+			restored =
+			    json_object_array_insert_idx(from.parent, from.index_in_parent, value);
+		if (restored < 0)
+			json_object_put(value);
 	}
+	free(from_key);
 
 	return rc;
 }
