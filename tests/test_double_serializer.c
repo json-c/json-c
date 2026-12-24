@@ -6,7 +6,9 @@
 #undef NDEBUG
 #endif
 #include "config.h"
+#include <float.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "json_object.h"
 #include "json_object_private.h"
@@ -113,6 +115,42 @@ int main(int argc, char **argv)
 
 	obj = json_object_new_double(-12.0);
 	printf("obj(-12.0).to_string(default format)=%s\n", json_object_to_json_string(obj));
+	json_object_put(obj);
+
+	/* Text longer than the internal buffer must be written in full, not cut */
+	char data_f[] = "%f";
+	obj = json_object_new_double(1e150);
+	json_object_set_serializer(obj, json_object_double_to_json_string, data_f, NULL);
+	printf("obj(1e150).to_string(%%f)=%s\n", json_object_to_json_string(obj));
+	printf("obj(1e150).to_string(%%f,nozero)=%s\n",
+	       json_object_to_json_string_ext(obj, JSON_C_TO_STRING_NOZERO));
+	json_object_put(obj);
+
+	obj = json_object_new_double(DBL_MAX);
+	json_object_set_serializer(obj, json_object_double_to_json_string, data_f, NULL);
+	printf("obj(DBL_MAX).to_string(%%f) length=%zu\n", strlen(json_object_to_json_string(obj)));
+	json_object_put(obj);
+
+	char data_400[] = "%.400f";
+	obj = json_object_new_double(1.0);
+	json_object_set_serializer(obj, json_object_double_to_json_string, data_400, NULL);
+	printf("obj(1.0).to_string(%%.400f) length=%zu\n", strlen(json_object_to_json_string(obj)));
+	json_object_put(obj);
+
+	char data_wide[] = "%500.1f";
+	obj = json_object_new_double(1.5);
+	json_object_set_serializer(obj, json_object_double_to_json_string, data_wide, NULL);
+	printf("obj(1.5).to_string(%%500.1f) length=%zu\n",
+	       strlen(json_object_to_json_string(obj)));
+	json_object_put(obj);
+
+	/* A global format that gives more than 126 bytes still gets the ".0" suffix */
+	obj = json_object_new_double(1e150);
+	if (json_c_set_serialization_double_format("%.300g", JSON_C_OPTION_GLOBAL) < 0)
+		printf("ERROR: json_c_set_serialization_double_format() failed");
+	printf("obj(1e150).to_string(global %%.300g)=%s\n", json_object_to_json_string(obj));
+	if (json_c_set_serialization_double_format(NULL, JSON_C_OPTION_GLOBAL) < 0)
+		printf("ERROR: json_c_set_serialization_double_format() failed");
 	json_object_put(obj);
 
 	/* Test NaN handling */
