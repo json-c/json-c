@@ -25,13 +25,14 @@
 
 #include "json_inttypes.h"
 #include "json_types.h"
-#include "printbuf.h"
 
 #include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+struct printbuf;
 
 #define JSON_OBJECT_DEF_HASH_ENTRIES 16
 

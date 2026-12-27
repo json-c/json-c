@@ -609,39 +609,43 @@ endif()
 # XXX for a normal full distribution we'll need to figure out
 # XXX how to build both shared and static libraries.
 # Probably leverage that to build a local VALGRIND=1 library for testing too.
-add_library(${PROJECT_NAME}
-    ${JSON_C_SOURCES}
-    ${JSON_C_HEADERS}
-    ${JSON_C_RESOURCES}
-)
-set_target_properties(${PROJECT_NAME} PROPERTIES
-    VERSION 5.5.0
-    SOVERSION 5)
-list(APPEND CMAKE_TARGETS ${PROJECT_NAME})
-# If json-c is used as subroject it set to target correct interface -I flags and allow
-# to build external target without extra include_directories(...)
-target_include_directories(${PROJECT_NAME}
-    PUBLIC
-        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
-        $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
-)
-
-target_link_libraries(${PROJECT_NAME} PUBLIC ${CMAKE_REQUIRED_LIBRARIES})
-
-# Allow to build static and shared libraries at the same time
 if (BUILD_STATIC_LIBS AND BUILD_SHARED_LIBS)
-    set(STATIC_LIB ${PROJECT_NAME}-static)
-    add_library(${STATIC_LIB} STATIC
+    set(OBJ_LIB ${PROJECT_NAME}-objs)
+    add_library(${OBJ_LIB} OBJECT
         ${JSON_C_SOURCES}
         ${JSON_C_HEADERS}
     )
-    target_include_directories(${PROJECT_NAME}-static
+    target_include_directories(${OBJ_LIB}
         PUBLIC
             $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
             $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
     )
 
-	target_link_libraries(${PROJECT_NAME}-static PUBLIC ${CMAKE_REQUIRED_LIBRARIES})
+    add_library(${PROJECT_NAME}
+        $<TARGET_OBJECTS:${OBJ_LIB}>
+        ${JSON_C_RESOURCES}
+    )
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        VERSION 5.5.0
+        SOVERSION 5)
+    list(APPEND CMAKE_TARGETS ${PROJECT_NAME})
+    target_include_directories(${PROJECT_NAME}
+        PUBLIC
+            $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+            $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
+    )
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${CMAKE_REQUIRED_LIBRARIES})
+
+    set(STATIC_LIB ${PROJECT_NAME}-static)
+    add_library(${STATIC_LIB} STATIC
+        $<TARGET_OBJECTS:${OBJ_LIB}>
+    )
+    target_include_directories(${STATIC_LIB}
+        PUBLIC
+            $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+            $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
+    )
+    target_link_libraries(${STATIC_LIB} PUBLIC ${CMAKE_REQUIRED_LIBRARIES})
 
     # rename the static library
     if (NOT MSVC)
@@ -650,7 +654,26 @@ if (BUILD_STATIC_LIBS AND BUILD_SHARED_LIBS)
     )
     endif()
     list(APPEND CMAKE_TARGETS ${STATIC_LIB})
-endif ()
+else()
+    add_library(${PROJECT_NAME}
+        ${JSON_C_SOURCES}
+        ${JSON_C_HEADERS}
+        ${JSON_C_RESOURCES}
+    )
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        VERSION 5.5.0
+        SOVERSION 5)
+    list(APPEND CMAKE_TARGETS ${PROJECT_NAME})
+    # If json-c is used as subroject it set to target correct interface -I flags and allow
+    # to build external target without extra include_directories(...)
+    target_include_directories(${PROJECT_NAME}
+        PUBLIC
+            $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+            $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
+    )
+
+    target_link_libraries(${PROJECT_NAME} PUBLIC ${CMAKE_REQUIRED_LIBRARIES})
+endif()
 
 # Always create new install dirs with 0755 permissions, regardless of umask
 set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
