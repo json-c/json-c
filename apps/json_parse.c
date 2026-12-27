@@ -18,6 +18,7 @@
 #include "json_object.h"
 #include "json_tokener.h"
 #include "json_util.h"
+#include "printbuf.h"
 
 #ifdef HAVE_SYS_RESOURCE_H
 #include <sys/resource.h>
