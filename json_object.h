@@ -34,7 +34,7 @@ extern "C" {
 
 struct printbuf;
 
-#define JSON_OBJECT_DEF_HASH_ENTRIES 16
+#define JSON_OBJECT_DEF_HASH_ENTRIES 4
 
 /**
  * A flag for the json_object_to_json_string_ext() and
