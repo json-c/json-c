@@ -303,8 +303,8 @@ struct json_object *json_tokener_parse_verbose(const char *str, enum json_tokene
  *   Returns 1 on success, sets tok->err and returns 0 if no more chars.
  *   Implicit inputs:  str, len, nBytesp vars
  */
-static int json_tokener_peek_char(struct json_tokener *tok, const char *str, int len,
-                                  unsigned int *nBytesp, char *dest)
+static inline int json_tokener_peek_char(struct json_tokener *tok, const char *str, int len,
+                                         unsigned int *nBytesp, char *dest)
 {
 	if (tok->char_offset == len)
 	{
@@ -336,10 +336,13 @@ static int json_tokener_peek_char(struct json_tokener *tok, const char *str, int
  *   Add string s of length l to printbuffer p.
  *   If operation fails abort parse operation with memory error.
  */
-#define printbuf_memappend_checked(p, s, l)             \
-	do {                                            \
-		if (printbuf_memappend((p), (s), (l)) < 0) \
-			goto out_oom;                   \
+#define printbuf_memappend_checked(p, s, l)                   \
+	do {                                                  \
+		if (printbuf_memappend((p), (s), (l)) < 0)    \
+		{                                             \
+			tok->err = json_tokener_error_memory; \
+			goto out;                             \
+		}                                             \
 	} while (0)
 
 /* End optimization macro defs */
@@ -474,7 +477,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				current = json_object_new_object();
 				if (current == NULL)
 				{
-					goto out_oom;
+					tok->err = json_tokener_error_memory;
+					goto out;
 				}
 				break;
 			case '[':
@@ -483,7 +487,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				current = json_object_new_array();
 				if (current == NULL)
 				{
-					goto out_oom;
+					tok->err = json_tokener_error_memory;
+					goto out;
 				}
 				break;
 			case 'I':
@@ -502,7 +507,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				if (tok->flags & JSON_TOKENER_STRICT)
 				{
 					/* in STRICT mode only double-quote are allowed */
-					goto out_unexpected;
+					tok->err = json_tokener_error_parse_unexpected;
+					goto out;
 				}
 				/* FALLTHRU */
 			case '"':
@@ -534,7 +540,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				printbuf_reset(tok->pb);
 				tok->is_double = 0;
 				goto redo_char;
-			default: goto out_unexpected;
+			default: tok->err = json_tokener_error_parse_unexpected;
+ goto out;
 			}
 			break;
 
@@ -566,7 +573,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				      inf_char != json_inf_str_invert[tok->st_pos])
 				   )
 				{
-					goto out_unexpected;
+					tok->err = json_tokener_error_parse_unexpected;
+					goto out;
 				}
 				tok->st_pos++;
 				(void)ADVANCE_CHAR(str, tok);
@@ -587,7 +595,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			current = json_object_new_double(is_negative ? -INFINITY : INFINITY);
 			if (current == NULL)
 			{
-				goto out_oom;
+				tok->err = json_tokener_error_memory;
+				goto out;
 			}
 			saved_state = json_tokener_state_finish;
 			state = json_tokener_state_eatws;
@@ -622,7 +631,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					current = json_object_new_double(NAN);
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 					saved_state = json_tokener_state_finish;
 					state = json_tokener_state_eatws;
@@ -720,7 +730,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 					saved_state = json_tokener_state_finish;
 					state = json_tokener_state_eatws;
@@ -737,7 +748,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				else if ((tok->flags & JSON_TOKENER_STRICT) && (unsigned char)c <= 0x1f)
 				{
 					// Disallow control characters in strict mode
-					goto out_str;
+					tok->err = json_tokener_error_parse_string;
+					goto out;
 				}
 				if (!ADVANCE_CHAR(str, tok) || !PEEK_CHAR(c, tok))
 				{
@@ -780,7 +792,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				tok->st_pos = 0;
 				state = json_tokener_state_escape_unicode;
 				break;
-			default: goto out_str;
+			default: tok->err = json_tokener_error_parse_string;
+ goto out;
 			}
 			break;
 
@@ -793,7 +806,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			{
 				if (!c || !is_hex_char(c))
 				{
-					goto out_str;
+					tok->err = json_tokener_error_parse_string;
+					goto out;
 				}
 				tok->ucs_char |=
 				    ((unsigned int)jt_hexdigit(c) << ((3 - tok->st_pos) * 4));
@@ -851,7 +865,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				if (! (tok->flags & JSON_TOKENER_ALLOW_EMBEDDED_NUL) ||
 				    saved_state == json_tokener_state_object_field)
 				{
-					goto out_str;
+					tok->err = json_tokener_error_parse_string;
+					goto out;
 				}
 				tok->has_embedded_nul = 1;
 			}
@@ -976,7 +991,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					current = json_object_new_boolean(1);
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 					saved_state = json_tokener_state_finish;
 					state = json_tokener_state_eatws;
@@ -992,7 +1008,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					current = json_object_new_boolean(0);
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 					saved_state = json_tokener_state_finish;
 					state = json_tokener_state_eatws;
@@ -1095,7 +1112,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			if (tok->depth > 0 && c != ',' && c != ']' && c != '}' && c != '/' &&
 			    c != 'I' && c != 'i' && !is_ws_char(c))
 			{
-				goto out_num;
+				tok->err = json_tokener_error_parse_number;
+				goto out;
 			}
 			if (case_len > 0)
 				printbuf_memappend_checked(tok->pb, case_start, case_len);
@@ -1132,7 +1150,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					num++;
 					if (*num >= '0' && *num <= '9')
 					{
-						goto out_num;
+						tok->err = json_tokener_error_parse_number;
+						goto out;
 					}
 				}
 				else if (*num >= '1' && *num <= '9')
@@ -1143,14 +1162,16 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				else
 				{
 					/* no integer part at all, e.g. ".5" or "-.123" */
-					goto out_num;
+					tok->err = json_tokener_error_parse_number;
+					goto out;
 				}
 				if (*num == '.')
 				{
 					num++;
 					if (!(*num >= '0' && *num <= '9'))
 					{
-						goto out_num;
+						tok->err = json_tokener_error_parse_number;
+						goto out;
 					}
 					while (*num >= '0' && *num <= '9')
 						num++;
@@ -1162,14 +1183,16 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 						num++;
 					if (!(*num >= '0' && *num <= '9'))
 					{
-						goto out_num;
+						tok->err = json_tokener_error_parse_number;
+						goto out;
 					}
 					while (*num >= '0' && *num <= '9')
 						num++;
 				}
 				if (*num != '\0')
 				{
-					goto out_num;
+					tok->err = json_tokener_error_parse_number;
+					goto out;
 				}
 			}
 			if (tok->is_double && !(tok->flags & JSON_TOKENER_STRICT))
@@ -1206,7 +1229,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					current = json_object_new_int64(num64);
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 				}
 				else if (!tok->is_double && tok->pb->buf[0] != '-' &&
@@ -1225,7 +1249,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 						current = json_object_new_int64(num64);
 						if (current == NULL)
 						{
-							goto out_oom;
+							tok->err = json_tokener_error_memory;
+							goto out;
 						}
 					}
 					else
@@ -1233,7 +1258,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 						current = json_object_new_uint64(numuint64);
 						if (current == NULL)
 						{
-							goto out_oom;
+							tok->err = json_tokener_error_memory;
+							goto out;
 						}
 					}
 				}
@@ -1244,12 +1270,14 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					current = json_object_new_double_s(numd, tok->pb->buf);
 					if (current == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 				}
 				else
 				{
-					goto out_num;
+					tok->err = json_tokener_error_parse_number;
+					goto out;
 				}
 				saved_state = json_tokener_state_finish;
 				state = json_tokener_state_eatws;
@@ -1267,7 +1295,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				if (state == json_tokener_state_array_after_sep &&
 				    (tok->flags & JSON_TOKENER_STRICT))
 				{
-					goto out_unexpected;
+					tok->err = json_tokener_error_parse_unexpected;
+					goto out;
 				}
 				saved_state = json_tokener_state_finish;
 				state = json_tokener_state_eatws;
@@ -1289,7 +1318,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 		case json_tokener_state_array_add:
 			if (json_object_array_add(current, obj) != 0)
 			{
-				goto out_oom;
+				tok->err = json_tokener_error_memory;
+				goto out;
 			}
 			obj = NULL; /* ownership transferred to the array */
 			saved_state = json_tokener_state_array_sep;
@@ -1324,7 +1354,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				if (state == json_tokener_state_object_field_start_after_sep &&
 				    (tok->flags & JSON_TOKENER_STRICT))
 				{
-					goto out_unexpected;
+					tok->err = json_tokener_error_parse_unexpected;
+					goto out;
 				}
 				saved_state = json_tokener_state_finish;
 				state = json_tokener_state_eatws;
@@ -1356,7 +1387,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 					obj_field_name = strdup(tok->pb->buf);
 					if (obj_field_name == NULL)
 					{
-						goto out_oom;
+						tok->err = json_tokener_error_memory;
+						goto out;
 					}
 					saved_state = json_tokener_state_object_field_end;
 					state = json_tokener_state_eatws;
@@ -1373,7 +1405,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				else if ((tok->flags & JSON_TOKENER_STRICT) && (unsigned char)c <= 0x1f)
 				{
 					// Disallow control characters in strict mode
-					goto out_str;
+					tok->err = json_tokener_error_parse_string;
+					goto out;
 				}
 				if (!ADVANCE_CHAR(str, tok) || !PEEK_CHAR(c, tok))
 				{
@@ -1412,7 +1445,8 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 		case json_tokener_state_object_value_add:
 			if (json_object_object_add(current, obj_field_name, obj) != 0)
 			{
-				goto out_oom;
+				tok->err = json_tokener_error_memory;
+				goto out;
 			}
 			obj = NULL; /* ownership transferred to the object */
 			free(obj_field_name);
@@ -1444,22 +1478,6 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 		if (!c) // This is the char *before* advancing
 			break;
 	} /* while(PEEK_CHAR) */
-	goto out;
-
-out_str:
-	tok->err = json_tokener_error_parse_string;
-	goto out;
-
-out_num:
-	tok->err = json_tokener_error_parse_number;
-	goto out;
-
-out_unexpected:
-	tok->err = json_tokener_error_parse_unexpected;
-	goto out;
-
-out_oom:
-	tok->err = json_tokener_error_memory;
 
 out:
 	if (tok->flags & JSON_TOKENER_VALIDATE_UTF8)
