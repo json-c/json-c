@@ -82,7 +82,7 @@ int printbuf_extend(struct printbuf *p, int min_size)
 	if (p->size > INT_MAX / 2)
 		new_size = min_size + 8;
 	else {
-		new_size = p->size * 2;
+		new_size = p->size + (p->size >> 1);
 		if (new_size < min_size + 8)
 			new_size = min_size + 8;
 	}
