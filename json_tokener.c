@@ -336,13 +336,10 @@ static int json_tokener_peek_char(struct json_tokener *tok, const char *str, int
  *   Add string s of length l to printbuffer p.
  *   If operation fails abort parse operation with memory error.
  */
-#define printbuf_memappend_checked(p, s, l)                   \
-	do {                                                  \
-		if (printbuf_memappend((p), (s), (l)) < 0)    \
-		{                                             \
-			tok->err = json_tokener_error_memory; \
-			goto out;                             \
-		}                                             \
+#define printbuf_memappend_checked(p, s, l)             \
+	do {                                            \
+		if (printbuf_memappend((p), (s), (l)) < 0) \
+			goto out_oom;                   \
 	} while (0)
 
 /* End optimization macro defs */
@@ -1476,6 +1473,10 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 		if (!c) // This is the char *before* advancing
 			break;
 	} /* while(PEEK_CHAR) */
+	goto out;
+
+out_oom:
+	tok->err = json_tokener_error_memory;
 
 out:
 	if (tok->flags & JSON_TOKENER_VALIDATE_UTF8)
