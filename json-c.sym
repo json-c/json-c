@@ -198,4 +198,5 @@ JSONC_0.20 {
     json_patch_apply_free;
     json_tokener_is_parsing;
     json_tokener_parse_from_fd;
+    printbuf_extend;
 } JSONC_0.19;

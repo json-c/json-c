@@ -23,12 +23,23 @@
 #ifndef _json_c_printbuf_h_
 #define _json_c_printbuf_h_
 
+#include <stddef.h>
+#include "json_inttypes.h"
+
 #ifndef JSON_EXPORT
 #if defined(_MSC_VER) && defined(JSON_C_DLL)
 #define JSON_EXPORT __declspec(dllexport)
 #else
 #define JSON_EXPORT extern
 #endif
+#endif
+
+/* C89 compilers such as VS2013 have no "inline" keyword, so the helper below
+ * is plain static there, like the inline helpers in linkhash.h. */
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L))
+#define _JSON_C_PRINTBUF_INLINE
+#else
+#define _JSON_C_PRINTBUF_INLINE inline
 #endif
 
 #ifdef __cplusplus
@@ -73,6 +84,52 @@ JSON_EXPORT int printbuf_memappend(struct printbuf *p, const char *buf, int size
 	} while (0)
 
 #define printbuf_length(p) ((p)->bpos)
+
+/**
+ * Add the add_len count of bytes to the total number of bytes used by pb.
+ * The caller is responsible for ensuring that this does not extend beyond
+ * the total allocated size of the buffer.
+ *
+ * @see printbuf_makeavail()
+ */
+static _JSON_C_PRINTBUF_INLINE void printbuf_append_length(struct printbuf *pb, size_t add_len) 
+{
+	pb->bpos += add_len;
+}
+
+/**
+ * Set the total number of bytes used by pb to total_len.
+ * The caller is responsible for ensuring that this does not extend beyond
+ * the total allocated size of the buffer.
+ * If shrinking the total length, the caller is responsible for setting a '\0'
+ * byte after whatever data remains.
+ *
+ * @see printbuf_makeavail()
+ */
+static _JSON_C_PRINTBUF_INLINE void printbuf_set_length(struct printbuf *pb, size_t total_len)
+{
+	pb->bpos = total_len;
+}
+
+/**
+ * Return a pointer to first byte of data stored in the pb.
+ * Always returns a valid pointer, but the byte it points to might
+ * not be initialized if nothing has been added to the printbuf yet.
+ */
+static _JSON_C_PRINTBUF_INLINE char *printbuf_start(struct printbuf *pb)
+{
+	return pb->buf;
+}
+
+/**
+ * Return a pointer to the byte after any data already stored in pb.
+ *
+ * @see printbuf_makeavail()
+ */
+static _JSON_C_PRINTBUF_INLINE char *printbuf_end(struct printbuf *pb)
+{
+	return &pb->buf[pb->bpos];
+}
 
 /**
  * Results in a compile error if the argument is not a string literal.
@@ -127,6 +184,31 @@ JSON_EXPORT int sprintbuf(struct printbuf *p, const char *msg, ...);
 JSON_EXPORT void printbuf_reset(struct printbuf *p);
 
 JSON_EXPORT void printbuf_free(struct printbuf *p);
+
+/**
+ * Ensure that pb has a total size of at least min_size bytes.
+ *
+ * @see printbuf_makeavail()
+ * @return 0 on success, -1 otherwise
+ */
+JSON_EXPORT int printbuf_extend(struct printbuf *p, int min_size);
+
+/**
+ * Ensure that pb has at least min_avail bytes available.
+ * This can be used to pre-allocate bytes in pb and write to them
+ * directly using the pointer from `printbuf_end(pb)`.  Note that the
+ * caller is required to preserve invariants, including a terminating '\0'.
+ *
+ * @see printbuf_extend()
+ * @see printbuf_append_length()
+ * @return 0 on success, -1 otherwise
+ */
+static _JSON_C_PRINTBUF_INLINE int printbuf_makeavail(struct printbuf *pb, int min_size)
+{
+	return printbuf_extend(pb, pb->bpos + min_size);
+}
+
+
 
 #ifdef __cplusplus
 }

@@ -33,8 +33,6 @@
 #include "snprintf_compat.h"
 #include "vasprintf_compat.h"
 
-static int printbuf_extend(struct printbuf *p, int min_size);
-
 struct printbuf *printbuf_new(void)
 {
 	struct printbuf *p;
@@ -63,7 +61,7 @@ struct printbuf *printbuf_new(void)
  * Note: this does not check the available space!  The caller
  *  is responsible for performing those calculations.
  */
-static int printbuf_extend(struct printbuf *p, int min_size)
+int printbuf_extend(struct printbuf *p, int min_size)
 {
 	char *t;
 	int new_size;

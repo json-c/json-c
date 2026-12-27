@@ -18,6 +18,9 @@ New features
 * json_patch: now produces an error if "op", "from" or "to" contain nul.
 * Add json_tokener_parse_from_fd(), use this instead of json_object_from_fd().
 * Add json_tokener_is_parsing().
+* Make printbuf_extend() public, and add several additional printbuf functions
+  (e.g. printbuf_makeavail()) to make it possible for careful callers to work
+  with the unused space in the buffer.
 
 Significant changes and bug fixes
 ---------------------------------

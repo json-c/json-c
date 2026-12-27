@@ -36,3 +36,15 @@ sprintbuf to just after resize(31+1): 32, [XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX], st
 284, [plain12147483647-2147483648%sif string is greater than stack buffer, then use dynamic string with vasprintf.  Note: some implementation of vsnprintf return -1  if output is truncated whereas some return the number of bytes that  would have been written - this code handles both cases.]
 test_sprintbuf: end test
 ========================================
+test_extend: starting test
+printbuf_extend(pb, 0) = 0, newsize = 32
+printbuf_extend(pb, 64) = 0, newsize = 72
+printbuf_memappend(...) = 20
+After printbuf_makeavail(pb, 64) = 0
+After direct append: 12345678901234567890abcdef
+After length shrink: 12345678901234567890abcdef
+After length shrink and terminate: 12345678901234567890abcd
+printbuf_extend(pb, 4096) = 0
+printbuf_extend(pb, 1) = 0
+test_extend: end test
+========================================

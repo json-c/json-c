@@ -242,6 +242,69 @@ static void test_sprintbuf(int before_resize)
 	printf("%s: end test\n", __func__);
 }
 
+static void test_extend(void);
+/*
+ * Test that extending a printbuf and using the available bytes works properly
+ */
+static void test_extend()
+{
+	const char *somedata = "12345678901234567890";
+	const char *moredata = "abcdef";
+	int ret;
+	size_t old_size;
+	struct printbuf *pb;
+	printf("%s: starting test\n", __func__);
+	pb = printbuf_new();
+
+	ret = printbuf_extend(pb, 0);
+	printf("printbuf_extend(pb, 0) = %d, newsize = %d\n", ret, pb->size);
+	fflush(stdout);
+	assert(ret == 0);
+
+	ret = printbuf_extend(pb, 64);
+	printf("printbuf_extend(pb, 64) = %d, newsize = %d\n", ret, pb->size);
+	fflush(stdout);
+	assert(ret == 0);
+
+	ret = printbuf_memappend(pb, somedata, strlen(somedata));
+	printf("printbuf_memappend(...) = %d\n", ret);
+	fflush(stdout);
+	assert((size_t)ret == strlen(somedata));
+
+	old_size = pb->size;
+	ret = printbuf_makeavail(pb, 64);
+	printf("After printbuf_makeavail(pb, 64) = %d\n", ret);
+	fflush(stdout);
+	assert(ret == 0);
+	assert((size_t)pb->size > old_size);
+
+	strcpy(printbuf_end(pb), moredata);
+	printbuf_append_length(pb, strlen(moredata));
+
+	printf("After direct append: %s\n", printbuf_start(pb));
+
+	// This does _not_ add a '\0'
+	printbuf_set_length(pb, printbuf_length(pb) - 2);
+	printf("After length shrink: %s\n", printbuf_start(pb));
+
+	printbuf_end(pb)[0] = '\0';
+	printf("After length shrink and terminate: %s\n", printbuf_start(pb));
+
+	ret = printbuf_extend(pb, 4096);
+	printf("printbuf_extend(pb, 4096) = %d\n", ret);
+	fflush(stdout);
+	assert(ret == 0);
+
+	old_size = pb->size;
+	ret = printbuf_extend(pb, 1);  // does not shrink the buffer
+	printf("printbuf_extend(pb, 1) = %d\n", ret);
+	fflush(stdout);
+	assert((size_t)pb->size == old_size);
+
+	printbuf_free(pb);
+	printf("%s: end test\n", __func__);
+}
+
 int main(int argc, char **argv)
 {
 	int before_resize = 0;
@@ -257,6 +320,8 @@ int main(int argc, char **argv)
 	test_printbuf_self_append();
 	printf("========================================\n");
 	test_sprintbuf(before_resize);
+	printf("========================================\n");
+	test_extend();
 	printf("========================================\n");
 
 	return 0;
