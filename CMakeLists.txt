@@ -620,6 +620,15 @@ if (BUILD_STATIC_LIBS AND BUILD_SHARED_LIBS)
             $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
             $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>
     )
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.16")
+        set_target_properties(${OBJ_LIB} PROPERTIES
+            UNITY_BUILD ON
+            UNITY_BUILD_BATCH_SIZE 4
+        )
+        set_source_files_properties(${PROJECT_SOURCE_DIR}/strerror_override.c PROPERTIES
+            SKIP_UNITY_BUILD_INCLUSION ON
+        )
+    endif()
 
     add_library(${PROJECT_NAME}
         $<TARGET_OBJECTS:${OBJ_LIB}>
