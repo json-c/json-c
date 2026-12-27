@@ -303,16 +303,27 @@ struct json_object *json_tokener_parse_verbose(const char *str, enum json_tokene
  *   Returns 1 on success, sets tok->err and returns 0 if no more chars.
  *   Implicit inputs:  str, len, nBytesp vars
  */
-#define PEEK_CHAR(dest, tok)                                                 \
-	(((tok)->char_offset == len)                                         \
-	     ? (((tok)->depth == 0 && state == json_tokener_state_eatws &&   \
-	         saved_state == json_tokener_state_finish)                   \
-	            ? (((tok)->err = json_tokener_success), 0)               \
-	            : (((tok)->err = json_tokener_continue), 0))             \
-	     : (((tok->flags & JSON_TOKENER_VALIDATE_UTF8) &&                \
-	         (!json_tokener_validate_utf8(*str, nBytesp)))               \
-	            ? ((tok->err = json_tokener_error_parse_utf8_string), 0) \
-	            : (((dest) = *str), 1)))
+static int json_tokener_peek_char(struct json_tokener *tok, const char *str, int len,
+                                  unsigned int *nBytesp, char *dest)
+{
+	if (tok->char_offset == len)
+	{
+		tok->err = (tok->depth == 0 && state == json_tokener_state_eatws &&
+		            saved_state == json_tokener_state_finish)
+		               ? json_tokener_success
+		               : json_tokener_continue;
+		return 0;
+	}
+	if ((tok->flags & JSON_TOKENER_VALIDATE_UTF8) &&
+	    (!json_tokener_validate_utf8(*str, nBytesp)))
+	{
+		tok->err = json_tokener_error_parse_utf8_string;
+		return 0;
+	}
+	*dest = *str;
+	return 1;
+}
+#define PEEK_CHAR(dest, tok) json_tokener_peek_char((tok), str, len, nBytesp, &(dest))
 
 /* ADVANCE_CHAR() macro:
  *   Increments str & tok->char_offset.
