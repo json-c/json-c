@@ -737,8 +737,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				else if ((tok->flags & JSON_TOKENER_STRICT) && (unsigned char)c <= 0x1f)
 				{
 					// Disallow control characters in strict mode
-					tok->err = json_tokener_error_parse_string;
-					goto out;
+					goto out_str;
 				}
 				if (!ADVANCE_CHAR(str, tok) || !PEEK_CHAR(c, tok))
 				{
@@ -781,7 +780,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				tok->st_pos = 0;
 				state = json_tokener_state_escape_unicode;
 				break;
-			default: tok->err = json_tokener_error_parse_string; goto out;
+			default: goto out_str;
 			}
 			break;
 
@@ -794,8 +793,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 			{
 				if (!c || !is_hex_char(c))
 				{
-					tok->err = json_tokener_error_parse_string;
-					goto out;
+					goto out_str;
 				}
 				tok->ucs_char |=
 				    ((unsigned int)jt_hexdigit(c) << ((3 - tok->st_pos) * 4));
@@ -853,8 +851,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				if (! (tok->flags & JSON_TOKENER_ALLOW_EMBEDDED_NUL) ||
 				    saved_state == json_tokener_state_object_field)
 				{
-					tok->err = json_tokener_error_parse_string;
-					goto out;
+					goto out_str;
 				}
 				tok->has_embedded_nul = 1;
 			}
@@ -1376,8 +1373,7 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 				else if ((tok->flags & JSON_TOKENER_STRICT) && (unsigned char)c <= 0x1f)
 				{
 					// Disallow control characters in strict mode
-					tok->err = json_tokener_error_parse_string;
-					goto out;
+					goto out_str;
 				}
 				if (!ADVANCE_CHAR(str, tok) || !PEEK_CHAR(c, tok))
 				{
@@ -1448,6 +1444,10 @@ struct json_object *json_tokener_parse_ex(struct json_tokener *tok, const char *
 		if (!c) // This is the char *before* advancing
 			break;
 	} /* while(PEEK_CHAR) */
+	goto out;
+
+out_str:
+	tok->err = json_tokener_error_parse_string;
 	goto out;
 
 out_num:
