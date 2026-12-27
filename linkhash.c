@@ -260,6 +260,18 @@ acceptable.  Do NOT use for cryptographic purposes.
 */
 
 /* clang-format off */
+static inline uint32_t load_u32_le(const uint8_t *p)
+{
+	if (HASH_LITTLE_ENDIAN)
+	{
+		uint32_t v;
+		memcpy(&v, p, sizeof(v));
+		return v;
+	}
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+	       ((uint32_t)p[3] << 24);
+}
+
 static uint32_t hashlittle(const void *key, size_t length, uint32_t initval)
 {
 	uint32_t a,b,c; /* internal state */
@@ -271,18 +283,9 @@ static uint32_t hashlittle(const void *key, size_t length, uint32_t initval)
 	/*--------------- all but the last block: affect some 32 bits of (a,b,c) */
 	while (length > 12)
 	{
-		a += k[0];
-		a += ((uint32_t)k[1])<<8;
-		a += ((uint32_t)k[2])<<16;
-		a += ((uint32_t)k[3])<<24;
-		b += k[4];
-		b += ((uint32_t)k[5])<<8;
-		b += ((uint32_t)k[6])<<16;
-		b += ((uint32_t)k[7])<<24;
-		c += k[8];
-		c += ((uint32_t)k[9])<<8;
-		c += ((uint32_t)k[10])<<16;
-		c += ((uint32_t)k[11])<<24;
+		a += load_u32_le(k);
+		b += load_u32_le(k + 4);
+		c += load_u32_le(k + 8);
 		mix(a,b,c);
 		length -= 12;
 		k += 12;
