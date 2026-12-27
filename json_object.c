@@ -245,8 +245,12 @@ static int json_escape_str(struct printbuf *pb, const char *str, size_t len, int
 					                       pos - start_offset) < 0)
 						return -1;
 				}
-				snprintf(sbuf, sizeof(sbuf), "\\u00%c%c", json_hex_chars[c >> 4],
-				         json_hex_chars[c & 0xf]);
+				sbuf[0] = '\\';
+				sbuf[1] = 'u';
+				sbuf[2] = '0';
+				sbuf[3] = '0';
+				sbuf[4] = json_hex_chars[c >> 4];
+				sbuf[5] = json_hex_chars[c & 0xf];
 				if (printbuf_memappend(pb, sbuf, (int)sizeof(sbuf) - 1) < 0)
 					return -1;
 				start_offset = ++pos;
@@ -1350,8 +1354,9 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 		{
 			// Ensure it looks like a float, even if snprintf didn't,
 			//  unless a custom format is set to omit the decimal.
-			strcat(buf, ".0");
-			size += 2;
+			buf[size++] = '.';
+			buf[size++] = '0';
+			buf[size] = '\0';
 		}
 		if (p && (flags & JSON_C_TO_STRING_NOZERO))
 		{
@@ -1371,10 +1376,6 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			size = (int)strlen(buf);
 		}
 	}
-	// although unlikely, snprintf can fail
-	if (size < 0)
-		return -1;
-
 	if (size >= (int)sizeof(buf))
 		// The standard formats are guaranteed not to overrun the buffer,
 		// but if a custom one happens to do so, just silently truncate.
