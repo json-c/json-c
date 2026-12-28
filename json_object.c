@@ -2081,6 +2081,25 @@ static int json_object_copy_serializer_data(struct json_object *src, struct json
 	if (!src->_userdata && !src->_user_delete)
 		return 0;
 
+	if (dst->_to_json_string == json_object_double_to_json_string)
+	{
+		/* _userdata is the format string.  It may be a string literal with
+		 * no _user_delete, so dst always gets (and frees) its own copy.
+		 */
+		if (src->_userdata)
+		{
+			char *format = strdup(src->_userdata);
+			if (format == NULL)
+			{
+				_json_c_set_last_err(
+				    "json_object_copy_serializer_data: out of memory\n");
+				return -1;
+			}
+			json_object_set_userdata(dst, format, json_object_free_userdata);
+		}
+		return 0;
+	}
+
 	if (dst->_to_json_string == json_object_userdata_to_json_string ||
 	    dst->_to_json_string == _json_object_userdata_to_json_string)
 	{

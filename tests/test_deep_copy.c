@@ -190,6 +190,19 @@ int main(int argc, char **argv)
 	json_object_put(dst2);
 	json_object_put(dst3);
 
+	printf("\nTesting deep_copy with a custom double format set\n");
+	json_object *with_format = json_object_new_double(3.14159);
+	char format[] = "%.2f";
+	json_object_set_serializer(with_format, json_object_double_to_json_string, format, NULL);
+	dst1 = NULL;
+	assert(0 == json_object_deep_copy(with_format, &dst1, NULL));
+	/* The copy must have its own format string */
+	json_object_put(with_format);
+	memset(format, 0, sizeof(format));
+	printf("%s\n", json_object_to_json_string(dst1));
+	assert(strcmp(json_object_to_json_string(dst1), "3.14") == 0);
+	json_object_put(dst1);
+
 	printf("\nTesting deep_copy with a custom serializer set\n");
 	json_object *with_serializer = json_object_new_string("notemitted");
 
