@@ -111,6 +111,26 @@ int my_shallow_copy(json_object *src, json_object *parent, const char *key, size
 	return rc;
 }
 
+static void test_array_copy(void)
+{
+	json_object *src = json_tokener_parse("[[],null]");
+	json_object *dst = NULL;
+	assert(src != NULL);
+	assert(json_object_deep_copy(src, &dst, NULL) == 0);
+	assert(json_object_equal(src, dst));
+	assert(json_object_get_array(dst)->size == 4);
+
+	json_object *empty = json_object_array_get_idx(dst, 0);
+	assert(json_object_get_array(empty)->size == 1);
+	assert(json_object_array_add(empty, NULL) == 0);
+	assert(json_object_array_add(empty, NULL) == 0);
+	assert(json_object_array_length(empty) == 2);
+	assert(json_object_array_length(json_object_array_get_idx(src, 0)) == 0);
+
+	json_object_put(dst);
+	json_object_put(src);
+}
+
 int main(int argc, char **argv)
 {
 	struct json_object *src1, *src2, *src3;
@@ -121,6 +141,8 @@ int main(int argc, char **argv)
 	{
 		benchmark = 1;
 	}
+
+	test_array_copy();
 
 	src1 = json_tokener_parse(json_str1);
 	src2 = json_tokener_parse(json_str2);
