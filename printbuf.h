@@ -23,6 +23,7 @@
 #ifndef _json_c_printbuf_h_
 #define _json_c_printbuf_h_
 
+#include <limits.h>
 #include <stddef.h>
 #include "json_inttypes.h"
 
@@ -205,6 +206,8 @@ JSON_EXPORT int printbuf_extend(struct printbuf *p, int min_size);
  */
 static _JSON_C_PRINTBUF_INLINE int printbuf_makeavail(struct printbuf *pb, int min_size)
 {
+	if (min_size < 0 || min_size > INT_MAX - pb->bpos)
+		return printbuf_extend(pb, -1);
 	return printbuf_extend(pb, pb->bpos + min_size);
 }
 

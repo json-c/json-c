@@ -246,7 +246,7 @@ static void test_extend(void);
 /*
  * Test that extending a printbuf and using the available bytes works properly
  */
-static void test_extend()
+static void test_extend(void)
 {
 	const char *somedata = "12345678901234567890";
 	const char *moredata = "abcdef";
@@ -299,6 +299,47 @@ static void test_extend()
 	ret = printbuf_extend(pb, 1);  // does not shrink the buffer
 	printf("printbuf_extend(pb, 1) = %d\n", ret);
 	fflush(stdout);
+	assert((size_t)pb->size == old_size);
+
+	assert(pb->bpos > 0);
+	assert(printbuf_makeavail(pb, 0) == 0);
+	assert((size_t)pb->size == old_size);
+
+	/* Reject bpos + min_size overflows and negative sizes instead of
+	 * wrapping negative and reporting success without growing pb. */
+	errno = 0;
+	assert(printbuf_makeavail(pb, INT_MAX) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_makeavail(pb, INT_MAX - pb->bpos + 1) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_makeavail(pb, INT_MAX - pb->bpos) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_makeavail(pb, -1) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_extend(pb, -1) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_extend(pb, INT_MIN) == -1);
+	assert(errno == EFBIG);
+	assert((size_t)pb->size == old_size);
+
+	errno = 0;
+	assert(printbuf_extend(pb, INT_MAX) == -1);
+	assert(errno == EFBIG);
 	assert((size_t)pb->size == old_size);
 
 	printbuf_free(pb);

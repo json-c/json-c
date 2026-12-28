@@ -66,6 +66,11 @@ int printbuf_extend(struct printbuf *p, int min_size)
 	char *t;
 	int new_size;
 
+	if (min_size < 0)
+	{
+		errno = EFBIG;
+		return -1;
+	}
 	if (p->size >= min_size)
 		return 0;
 	/* Prevent signed integer overflows with large buffers. */
