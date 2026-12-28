@@ -1294,8 +1294,19 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
                                                     int level, int flags, const char *format)
 {
 	struct json_object_double *jsodbl = JC_DOUBLE(jso);
-	char buf[128], *p, *q;
+	const int min_avail = 128;
+	char *buf, *p, *q;
 	int size;
+
+	if (printbuf_length(pb) > INT_MAX - min_avail)
+	{
+		errno = EFBIG;
+		return -1;
+	}
+	if (printbuf_makeavail(pb, min_avail) < 0)
+		return -1;
+	buf = printbuf_end(pb);
+
 	/* Although JSON RFC does not support
 	 * NaN or Infinity as numeric values
 	 * ECMA 262 section 9.8.1 defines
@@ -1303,14 +1314,21 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 	 */
 	if (isnan(jsodbl->c_double))
 	{
-		size = snprintf(buf, sizeof(buf), "NaN");
+		strcpy(buf, "NaN");
+		size = 3;
 	}
 	else if (isinf(jsodbl->c_double))
 	{
 		if (jsodbl->c_double > 0)
-			size = snprintf(buf, sizeof(buf), "Infinity");
+		{
+			strcpy(buf, "Infinity");
+			size = 8;
+		}
 		else
-			size = snprintf(buf, sizeof(buf), "-Infinity");
+		{
+			strcpy(buf, "-Infinity");
+			size = 9;
+		}
 	}
 	else
 	{
@@ -1330,10 +1348,32 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			else
 				format = std_format;
 		}
-		size = snprintf(buf, sizeof(buf), format, jsodbl->c_double);
-
+		size = snprintf(buf, min_avail, format, jsodbl->c_double);
+		if (size > min_avail - 3)
+		{
+			/* Too long: make room for the text, the ".0" added below and the '\0' */
+			if (size > INT_MAX - 3 - printbuf_length(pb))
+			{
+				errno = EFBIG;
+				size = -1;
+			}
+			else if (printbuf_makeavail(pb, size + 3) < 0)
+				size = -1;
+			else
+			{
+				const int max_size = size;
+				buf = printbuf_end(pb);
+				size = snprintf(buf, (size_t)max_size + 3, format, jsodbl->c_double);
+				if (size > max_size)
+					size = -1;
+			}
+		}
 		if (size < 0)
+		{
+			/* Drop any partial text */
+			printbuf_end(pb)[0] = '\0';
 			return -1;
+		}
 
 		p = strchr(buf, ',');
 		if (p)
@@ -1347,7 +1387,7 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 		looks_numeric = /* Looks like *some* kind of number */
 		    is_plain_digit(buf[0]) || (size > 1 && buf[0] == '-' && is_plain_digit(buf[1]));
 
-		if (size < (int)sizeof(buf) - 2 && looks_numeric && !p && /* Has no decimal point */
+		if (looks_numeric && !p && /* Has no decimal point */
 		    strchr(buf, 'e') == NULL && /* Not scientific notation */
 		    strchr(buf, 'E') == NULL &&
 		    format_drops_decimals)
@@ -1376,12 +1416,7 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			size = (int)strlen(buf);
 		}
 	}
-	if (size >= (int)sizeof(buf))
-		// The standard formats are guaranteed not to overrun the buffer,
-		// but if a custom one happens to do so, just silently truncate.
-		size = sizeof(buf) - 1;
-	if (printbuf_memappend(pb, buf, size) < 0)
-		return -1;
+	printbuf_append_length(pb, size);
 	return size;
 }
 
