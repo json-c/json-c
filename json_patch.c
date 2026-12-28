@@ -308,7 +308,8 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	const char *from_s;
 	size_t from_s_len;
 	size_t path_len;
-	char *from_key = NULL;
+	void *from_key = NULL;
+	int from_key_is_constant = 0;
 	int add = 1;
 	int rc;
 
@@ -390,20 +391,18 @@ static int json_patch_apply_move_copy(struct json_object **res,
 	} else {
 		json_object_get(from.obj);
 		value = from.obj;
-		/* Removing a member frees its key, so keep a copy to put it back. */
-		if (!json_object_is_type(from.parent, json_type_array))
+		/* Mark the key constant so that removing the member does not free it:
+		 * it is needed to put the member back if the set below fails. */
+		if (json_object_is_type(from.parent, json_type_object))
 		{
-			from_key = strdup(from.key_in_parent);
-			if (from_key == NULL)
-			{
-				json_object_put(value);
-				_set_err(ENOMEM, "Unable to move value referenced by 'from' field");
-				return -1;
-			}
+			struct lh_entry *entry = lh_table_lookup_entry(
+			    json_object_get_object(from.parent), from.key_in_parent);
+			from_key = lh_entry_k(entry);
+			from_key_is_constant = lh_entry_k_is_constant(entry);
+			entry->k_is_constant = 1;
 		}
 		rc = __json_patch_apply_remove(&from);
 		if (rc < 0) {
-			free(from_key);
 			json_object_put(value);
 			return rc;
 		}
@@ -419,14 +418,22 @@ static int json_patch_apply_move_copy(struct json_object **res,
 		_set_err(errno, "Failed to set value at path referenced by 'path' field");
 		/* Restore the source after a failed set when allocation permits. */
 		if (from_key != NULL)
-			restored = json_object_object_add(from.parent, from_key, value);
+		{
+			struct lh_table *t = json_object_get_object(from.parent);
+			restored = lh_table_insert_w_hash(
+			    t, from_key, value, lh_get_hash(t, from_key),
+			    from_key_is_constant ? JSON_C_OBJECT_ADD_CONSTANT_KEY : 0);
+			if (restored == 0)
+				from_key = NULL; /* owned by from.parent again */
+		}
 		else if (move)
 			restored =
 			    json_object_array_insert_idx(from.parent, from.index_in_parent, value);
 		if (restored < 0)
 			json_object_put(value);
 	}
-	free(from_key);
+	if (!from_key_is_constant)
+		free(from_key);
 
 	return rc;
 }
