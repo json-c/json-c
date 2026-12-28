@@ -13,6 +13,7 @@
 #include "printbuf.h"
 
 static void do_benchmark(json_object *src1);
+static void test_userdata_serializer_copy(void);
 
 static const char *json_str1 =
     "{"
@@ -211,6 +212,8 @@ int main(int argc, char **argv)
 	printf("\ndeep_copy with custom serializer worked OK.\n");
 	json_object_put(dst1);
 
+	test_userdata_serializer_copy();
+
 	if (benchmark)
 	{
 		do_benchmark(src2);
@@ -258,4 +261,57 @@ static void do_benchmark(json_object *src2)
 	printf("BENCHMARK - %d iterations of 'json_object_deep_copy(src2, &dst2, NULL)' took %d "
 	       "seconds\n",
 	       iterations, (int)(time(NULL) - start));
+}
+
+static int custom_delete_calls = 0;
+static void *custom_delete_expected = NULL;
+
+static void track_custom_delete(json_object *jso, void *userdata)
+{
+	(void)jso;
+	assert(userdata == custom_delete_expected);
+	custom_delete_calls++;
+}
+
+static void test_userdata_serializer_copy(void)
+{
+	static char static_userdata[] = "1.50";
+	static char custom_userdata[] = "2.250";
+	struct json_object *src;
+	struct json_object *dst = NULL;
+
+	/* user_delete == NULL (static string): deep copy owns its strdup() buffer */
+	src = json_object_new_double(1.5);
+	assert(src != NULL);
+	json_object_set_serializer(src, json_object_userdata_to_json_string, static_userdata, NULL);
+
+	assert(0 == json_object_deep_copy(src, &dst, NULL));
+	assert(dst != NULL);
+	assert(json_object_get_userdata(dst) != static_userdata);
+	json_object_put(src);
+	assert(strcmp(json_object_to_json_string(dst), "1.50") == 0);
+	json_object_put(dst);
+
+	/* custom user_delete: deep copy must free its strdup() buffer with free(),
+	 * not invoke src's destructor on a pointer it did not allocate */
+	custom_delete_calls = 0;
+	custom_delete_expected = custom_userdata;
+	src = json_object_new_double(2.25);
+	assert(src != NULL);
+	json_object_set_serializer(src, json_object_userdata_to_json_string, custom_userdata,
+	                           track_custom_delete);
+
+	dst = NULL;
+	assert(0 == json_object_deep_copy(src, &dst, NULL));
+	assert(dst != NULL);
+	assert(json_object_get_userdata(dst) != custom_userdata);
+	assert(strcmp(json_object_to_json_string(dst), "2.250") == 0);
+
+	json_object_put(dst);
+	assert(custom_delete_calls == 0);
+
+	json_object_put(src);
+	assert(custom_delete_calls == 1);
+
+	printf("deep_copy with userdata serializer worked OK.\n");
 }

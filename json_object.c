@@ -2058,6 +2058,8 @@ static int json_object_copy_serializer_data(struct json_object *src, struct json
 			return -1;
 		}
 		dst->_userdata = p;
+		/* dst owns the strdup()'d copy, so always release it with free(). */
+		dst->_user_delete = json_object_free_userdata;
 	}
 	// else if ... other supported serializers ...
 	else
@@ -2067,7 +2069,6 @@ static int json_object_copy_serializer_data(struct json_object *src, struct json
 		    "%p\n", (void *)dst->_to_json_string);
 		return -1;
 	}
-	dst->_user_delete = src->_user_delete;
 	return 0;
 }
 
