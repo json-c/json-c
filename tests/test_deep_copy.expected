@@ -153,3 +153,4 @@ Testing deep_copy with a custom serializer set
 CALLED: my_shallow_copy on with_serializer object
 
 deep_copy with custom serializer worked OK.
+deep_copy with userdata serializer worked OK.
