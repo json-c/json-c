@@ -2213,12 +2213,12 @@ int json_c_shallow_copy_default(json_object *src, json_object *parent, const cha
 	case json_type_array:
 	{
 		size_t len = json_object_array_length(src);
-		size_t initial_size = ARRAY_LIST_DEFAULT_SIZE;
 
-		/* Keep the usual doubling sequence and room for one append on small arrays. */
-		while (initial_size / 2 > len)
-			initial_size /= 2;
-		*dst = json_object_new_array_ext((int)initial_size);
+		/* Avoid malloc(0) for empty arrays. The constructor takes an int. */
+		if (len > INT_MAX)
+			*dst = json_object_new_array();
+		else
+			*dst = json_object_new_array_ext(len ? (int)len : 1);
 		break;
 	}
 

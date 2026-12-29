@@ -118,7 +118,10 @@ static void test_array_copy(void)
 	assert(src != NULL);
 	assert(json_object_deep_copy(src, &dst, NULL) == 0);
 	assert(json_object_equal(src, dst));
-	assert(json_object_get_array(dst)->size == 4);
+	assert(json_object_get_array(dst)->size == 2);
+	assert(json_object_array_add(dst, NULL) == 0);
+	assert(json_object_array_length(dst) == 3);
+	assert(json_object_array_length(src) == 2);
 
 	json_object *empty = json_object_array_get_idx(dst, 0);
 	assert(json_object_get_array(empty)->size == 1);
