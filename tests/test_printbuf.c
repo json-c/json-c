@@ -342,6 +342,22 @@ static void test_extend(void)
 	assert(errno == EFBIG);
 	assert((size_t)pb->size == old_size);
 
+	/* Oversized lengths must not wrap bpos negative; the buffer is
+	 * left unchanged and errno is set, matching the other helpers. */
+	{
+		int old_bpos = pb->bpos;
+
+		errno = 0;
+		printbuf_append_length(pb, (size_t)INT_MAX + 10);
+		assert(pb->bpos == old_bpos);
+		assert(errno == EFBIG);
+
+		errno = 0;
+		printbuf_set_length(pb, (size_t)INT_MAX + 10);
+		assert(pb->bpos == old_bpos);
+		assert(errno == EFBIG);
+	}
+
 	printbuf_free(pb);
 	printf("%s: end test\n", __func__);
 }
