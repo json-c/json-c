@@ -23,6 +23,7 @@
 #ifndef _json_c_printbuf_h_
 #define _json_c_printbuf_h_
 
+#include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include "json_inttypes.h"
@@ -93,9 +94,19 @@ JSON_EXPORT int printbuf_memappend(struct printbuf *p, const char *buf, int size
  *
  * @see printbuf_makeavail()
  */
-static _JSON_C_PRINTBUF_INLINE void printbuf_append_length(struct printbuf *pb, size_t add_len) 
+static _JSON_C_PRINTBUF_INLINE void printbuf_append_length(struct printbuf *pb, size_t add_len)
 {
-	pb->bpos += add_len;
+	/* bpos and size are ints, so an oversized add_len would wrap bpos
+	 * negative and corrupt every later operation on the buffer.  Leave
+	 * the buffer unchanged instead, like the other printbuf helpers
+	 * that reject oversized requests with EFBIG. */
+	if (pb->bpos < 0 || pb->size < 0 || pb->bpos > pb->size ||
+	    add_len > (size_t)(pb->size - pb->bpos))
+	{
+		errno = EFBIG;
+		return;
+	}
+	pb->bpos += (int)add_len;
 }
 
 /**
@@ -109,7 +120,12 @@ static _JSON_C_PRINTBUF_INLINE void printbuf_append_length(struct printbuf *pb, 
  */
 static _JSON_C_PRINTBUF_INLINE void printbuf_set_length(struct printbuf *pb, size_t total_len)
 {
-	pb->bpos = total_len;
+	if (pb->size < 0 || total_len > (size_t)pb->size)
+	{
+		errno = EFBIG;
+		return;
+	}
+	pb->bpos = (int)total_len;
 }
 
 /**
