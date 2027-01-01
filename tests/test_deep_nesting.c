@@ -127,8 +127,7 @@ int main(int argc, char **argv)
 
 	test_deep_nesting_put(str);
 
-	if (0) // TODO: make json_object_to_json_string non-recursive
-		test_deep_nesting_tostring(str);
+	test_deep_nesting_tostring(str);
 
 	free(str);
 
