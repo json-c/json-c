@@ -637,17 +637,83 @@ int lh_table_delete_entry(struct lh_table *t, struct lh_entry *e)
 
 int lh_table_delete_entry_to_tail(struct lh_table *t, struct lh_entry *first_entry)
 {
-	struct lh_entry *del_entry = t->tail;
-	do
+	ptrdiff_t n = (ptrdiff_t)(first_entry - t->table);
+	lh_entry_free_fn *free_fn = t->free_fn;
+	struct lh_entry detached_buf[8];
+	struct lh_entry *detached = detached_buf;
+	struct lh_entry *cur;
+	struct lh_entry *old_tail;
+	int count = 0;
+	int i;
+
+	assert(n >= 0 && n < t->size);
+
+	if (n < 0 || n >= t->size)
+		return -2;
+
+	if (t->table[n].k == LH_EMPTY || t->table[n].k == LH_FREED)
+		return -1;
+
+	for (cur = t->tail; cur != NULL; cur = cur->prev)
 	{
-		struct lh_entry *prev = del_entry->prev;
-		// Could probably micro-optimize this, but better to avoid code duplication for now
-		if (lh_table_delete_entry(t, del_entry) != 0)
-			return -1;
-		if (del_entry == first_entry)
+		count++;
+		if (cur == first_entry)
 			break;
-		del_entry = prev;
-	} while (del_entry != NULL);
+	}
+	if (cur == NULL)
+		return -1;
+
+	if (free_fn && (size_t)count > sizeof(detached_buf) / sizeof(detached_buf[0]))
+	{
+		detached = (struct lh_entry *)malloc((size_t)count * sizeof(struct lh_entry));
+		if (detached == NULL)
+			return -1;
+	}
+
+	/* Unlink and clear the entire removed range before running free_fn on
+	 * any entry: a callback or cycle teardown can resize or free t, so
+	 * neither t nor t->table may be touched once releases begin. */
+	old_tail = t->tail;
+	if (first_entry->prev != NULL)
+	{
+		first_entry->prev->next = NULL;
+		t->tail = first_entry->prev;
+	}
+	else
+	{
+		t->head = NULL;
+		t->tail = NULL;
+	}
+	t->count -= count;
+	t->deleted += count;
+
+	i = 0;
+	for (cur = old_tail; cur != NULL;)
+	{
+		struct lh_entry *prev = cur->prev;
+		if (free_fn)
+		{
+			detached[i] = *cur;
+			detached[i].next = NULL;
+			detached[i].prev = NULL;
+			i++;
+		}
+		cur->v = NULL;
+		cur->k = LH_FREED;
+		cur->next = NULL;
+		cur->prev = NULL;
+		if (cur == first_entry)
+			break;
+		cur = prev;
+	}
+
+	if (free_fn)
+	{
+		for (i = 0; i < count; i++)
+			free_fn(&detached[i]);
+		if (detached != detached_buf)
+			free(detached);
+	}
 	return 0;
 }
 
