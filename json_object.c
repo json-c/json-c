@@ -74,6 +74,17 @@ static void json_object_generic_delete(struct json_object *jso);
 #define ANSI_COLOR_FG_BLUE "\033[0;34m"
 #define ANSI_COLOR_FG_MAGENTA "\033[0;35m"
 
+/**
+ * Wrapper around printbuf so we can pass additional data through the
+ *  _to_json_string functions without changing the API.
+ */
+typedef struct
+{
+	printbuf _pb;
+	const char *decimal_point;
+	int decimal_point_len;  // 0 means it's just a regular "."
+} _to_json_string_context;
+
 /*
  * Helper functions to more safely cast to a particular type of json_object
  */
@@ -601,23 +612,51 @@ void json_object_set_serializer(json_object *jso, json_object_to_json_string_fn 
 
 const char *json_object_to_json_string_length(struct json_object *jso, int flags, size_t *length)
 {
+	_to_json_string_context *ctx = NULL;
 	const char *r = NULL;
 	size_t s = 0;
 
 	if (!jso)
 	{
-		s = 4;
-		r = "null";
+		if (length)
+			*length = 4;
+		return "null";
 	}
-	else if ((jso->_pb) || (jso->_pb = printbuf_new()))
-	{
-		printbuf_reset(jso->_pb);
 
-		if (jso->_to_json_string(jso, jso->_pb, 0, flags) >= 0)
+	if (!jso->_pb)
+	{
+		// Allocate with a bit of extra room for per-call record keeping
+		jso->_pb = printbuf_new();
+		if (jso->_pb)
+			ctx = realloc(jso->_pb, sizeof(*ctx));
+		if (!ctx)
 		{
-			s = (size_t)jso->_pb->bpos;
-			r = jso->_pb->buf;
+			if (length)
+				 *length = 0;
+			return NULL;
 		}
+
+		jso->_pb = (printbuf *)ctx;
+	}
+
+	printbuf_reset(jso->_pb);
+
+	// Pre-calculate constant values for the duration of this call
+	ctx = (_to_json_string_context *)jso->_pb;
+	ctx->decimal_point = localeconv()->decimal_point;
+	ctx->decimal_point_len = strcmp(ctx->decimal_point, ".") == 0 ? 0 : strlen(ctx->decimal_point);
+	if (ctx->decimal_point_len > 1)
+	{
+		// multibyte support to be added by PR #1097.
+		_json_c_set_last_err("json_object_to_json_string_length: multibyte decimal points not yet supported\n");
+		errno = ENOBUFS;
+		return NULL;
+	}
+
+	if (jso->_to_json_string(jso, jso->_pb, 0, flags) >= 0)
+	{
+		s = (size_t)jso->_pb->bpos;
+		r = jso->_pb->buf;
 	}
 
 	if (length)
@@ -1290,10 +1329,12 @@ int json_c_set_serialization_double_format(const char *double_format, int global
 	return 0;
 }
 
-static int json_object_double_to_json_string_format(struct json_object *jso, struct printbuf *pb,
+static int json_object_double_to_json_string_format(struct json_object *jso, struct printbuf *_pb,
                                                     int level, int flags, const char *format)
 {
 	struct json_object_double *jsodbl = JC_DOUBLE(jso);
+	_to_json_string_context *ctx = (_to_json_string_context *)_pb;
+	struct printbuf *pb = &ctx->_pb;
 	const int min_avail = 128;
 	char *buf, *p, *q;
 	int size;
@@ -1375,11 +1416,16 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			return -1;
 		}
 
-		p = strchr(buf, ',');
-		if (p)
-			*p = '.';
-		else
+		if (ctx->decimal_point_len == 0)
+		{
 			p = strchr(buf, '.');
+		}
+		else
+		{
+			p = strchr(buf, ctx->decimal_point[0]); // i.e. ','
+			if (p)
+				*p = '.';
+		}
 
 		if (format == std_format || strstr(format, ".0f") == NULL)
 			format_drops_decimals = 1;
