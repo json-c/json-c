@@ -18,6 +18,10 @@ int main(int argc, char **argv)
 	printf("INT PASSED\n");
 	json_object_set_int64(tmp, (int64_t)321321321);
 	assert(json_object_get_int64(tmp) == 321321321);
+	json_object_set_int64(tmp, INT64_MIN);
+	assert(strcmp(json_object_to_json_string(tmp), "-9223372036854775808") == 0);
+	json_object_set_int64(tmp, 0);
+	assert(strcmp(json_object_to_json_string(tmp), "0") == 0);
 	json_object_put(tmp);
 	printf("INT64 PASSED\n");
 	tmp = json_object_new_uint64(123);
@@ -31,6 +35,8 @@ int main(int argc, char **argv)
 	json_object_set_uint64(tmp, 9223372036854775808U);
 	assert(json_object_get_int(tmp) == INT32_MAX);
 	assert(json_object_get_uint64(tmp) == 9223372036854775808U);
+	json_object_set_uint64(tmp, UINT64_MAX);
+	assert(strcmp(json_object_to_json_string(tmp), "18446744073709551615") == 0);
 	json_object_put(tmp);
 	printf("UINT64 PASSED\n");
 	tmp = json_object_new_boolean(1);
