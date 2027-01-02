@@ -12,6 +12,7 @@
 
 #include "json_object.h"
 #include "json_object_private.h"
+#include "printbuf.h"
 
 /* Avoid compiler warnings about diving by constant zero */
 double zero_dot_zero = 0.0;
@@ -165,6 +166,27 @@ int main(int argc, char **argv)
 
 	obj = json_object_new_double(-1.0 / zero_dot_zero);
 	printf("obj(-1.0/0.0)=%s\n", json_object_to_json_string(obj));
+	json_object_put(obj);
+
+	/* json_object_double_to_json_string() is public and documented to take
+	 * any destination printbuf.  It used to read a _to_json_string_context
+	 * past the end of the plain struct printbuf handed to it here. */
+	printf("Test explicit serializer with a plain printbuf:\n");
+	obj = json_object_new_double(1.5);
+	{
+		struct printbuf *pb = printbuf_new();
+		int rc = json_object_double_to_json_string(obj, pb, 0, 0);
+		printf("direct call rc=%d pb=%s\n", rc, pb->buf);
+		printbuf_free(pb);
+	}
+	char fmt[] = "%.2f";
+	json_object_set_serializer(obj, json_object_double_to_json_string, fmt, NULL);
+	{
+		struct printbuf *pb = printbuf_new();
+		int rc = json_object_double_to_json_string(obj, pb, 0, 0);
+		printf("direct call with format rc=%d pb=%s\n", rc, pb->buf);
+		printbuf_free(pb);
+	}
 	json_object_put(obj);
 
 	return 0;
