@@ -1,0 +1,32 @@
+#!/bin/sh
+
+if test -z "$srcdir"; then
+	srcdir="${0%/*}"
+	test "$srcdir" = "$0" && srcdir=.
+	test -z "$srcdir" && srcdir=.
+fi
+. "$srcdir/test-defs.sh"
+
+cmake_cmd="${1:-cmake}"
+source_dir=$(cd "$srcdir/.." && pwd)
+
+mkdir -p src
+cat > src/CMakeLists.txt <<EOF
+cmake_minimum_required(VERSION 3.9...3.12)
+project(fetchcontent_parent C)
+add_subdirectory("$source_dir" json-c)
+get_cmake_property(_cache_vars CACHE_VARIABLES)
+list(FIND _cache_vars BUILD_SHARED_LIBS _index)
+if(NOT _index EQUAL -1)
+  message(FATAL_ERROR "BUILD_SHARED_LIBS was added to the parent cache")
+endif()
+if(DEFINED BUILD_SHARED_LIBS)
+  message(FATAL_ERROR "BUILD_SHARED_LIBS leaked into the parent scope")
+endif()
+EOF
+
+if ! "$cmake_cmd" -S src -B build > configure.out 2> configure.err; then
+	echo "ERROR: configuring json-c as a subproject failed" 1>&2
+	cat configure.out configure.err 1>&2
+	exit 1
+fi
