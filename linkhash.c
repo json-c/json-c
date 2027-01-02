@@ -338,7 +338,17 @@ static unsigned long lh_char_hash(const void *k)
 #endif
 	static volatile RANDOM_SEED_TYPE random_seed = -1;
 
-	if (random_seed == -1)
+	/* The seed publishes no other state, so relaxed loads suffice. */
+#if defined __ATOMIC_RELAXED &&                                                             \
+    ((SIZEOF_INT == 4 && defined __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4) ||                     \
+     (SIZEOF_INT == 8 && defined __GCC_HAVE_SYNC_COMPARE_AND_SWAP_8) ||                     \
+     (SIZEOF_INT == 2 && defined __GCC_HAVE_SYNC_COMPARE_AND_SWAP_2) || defined _MSC_VER || \
+     defined __MINGW32__)
+#define LOAD_RANDOM_SEED() __atomic_load_n(&random_seed, __ATOMIC_RELAXED)
+#else
+#define LOAD_RANDOM_SEED() random_seed
+#endif
+	if (LOAD_RANDOM_SEED() == -1)
 	{
 		RANDOM_SEED_TYPE seed;
 		/* we can't use -1 as it is the uninitialized sentinel */
@@ -362,7 +372,8 @@ static unsigned long lh_char_hash(const void *k)
 #endif
 	}
 
-	return hashlittle((const char *)k, strlen((const char *)k), (uint32_t)random_seed);
+	return hashlittle((const char *)k, strlen((const char *)k), (uint32_t)LOAD_RANDOM_SEED());
+#undef LOAD_RANDOM_SEED
 }
 
 int lh_char_equal(const void *k1, const void *k2)
