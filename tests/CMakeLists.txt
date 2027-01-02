@@ -67,6 +67,11 @@ if (UNIX)
       "${JSON_C_BASH_EXECUTABLE}")
   endif()
 endif()
+if (UNIX)
+  add_test(NAME test_cmake_fetchcontent COMMAND /bin/sh
+    ${PROJECT_SOURCE_DIR}/tests/test_cmake_fetchcontent.test
+    "${CMAKE_COMMAND}")
+endif()
 if (BUILD_APPS)
   set(NOBUILD_TEST_NAMES ${NOBUILD_TEST_NAMES} test_json_parse_cli)
 endif()

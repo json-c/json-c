@@ -43,8 +43,19 @@ include(CPack)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-option(BUILD_SHARED_LIBS  "Default to building shared libraries" ON)
-option(BUILD_STATIC_LIBS  "Default to building static libraries" ON)
+if (CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
+    option(BUILD_SHARED_LIBS  "Default to building shared libraries" ON)
+    option(BUILD_STATIC_LIBS  "Default to building static libraries" ON)
+else()
+    # Do not leak our defaults into the cache of an embedding project: a
+    # cached BUILD_SHARED_LIBS value would also change targets added after us.
+    if (NOT DEFINED BUILD_SHARED_LIBS)
+        set(BUILD_SHARED_LIBS ON)
+    endif()
+    if (NOT DEFINED BUILD_STATIC_LIBS)
+        set(BUILD_STATIC_LIBS ON)
+    endif()
+endif()
 
 # Generate a release merge and test it to verify the correctness of republishing the package.
 ADD_CUSTOM_TARGET(distcheck
