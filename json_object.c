@@ -85,6 +85,42 @@ typedef struct
 	int decimal_point_len;  // 0 means it's just a regular "."
 } _to_json_string_context;
 
+#if defined(HAVE___THREAD)
+/* The context of the json_object_to_json_string_length() call that is
+ *  currently running on this thread, if any.  Serializers look the
+ *  per call data up through here instead of by casting the printbuf they
+ *  were handed: json_object_double_to_json_string() is public and is
+ *  documented to accept any destination printbuf, so a direct call passes
+ *  a buffer that is only a struct printbuf, and reading a
+ *  _to_json_string_context past its end would be an out of bounds read.
+ *  Without __thread the double serializer consults the locale on each call.
+ */
+static SPEC___THREAD const _to_json_string_context *tls_active_to_json_string_ctx = NULL;
+#endif
+
+/* The radix that snprintf() produces for the current locale, and its
+ *  length in bytes.  A length of 0 means it is the plain ".". */
+static const char *_json_c_serialization_decimal_point(int *len)
+{
+#if defined(HAVE___THREAD)
+	if (tls_active_to_json_string_ctx)
+	{
+		*len = tls_active_to_json_string_ctx->decimal_point_len;
+		return tls_active_to_json_string_ctx->decimal_point;
+	}
+#endif
+	{
+		const char *decimal_point = localeconv()->decimal_point;
+		if (decimal_point == NULL || strcmp(decimal_point, ".") == 0)
+		{
+			*len = 0;
+			return ".";
+		}
+		*len = (int)strlen(decimal_point);
+		return decimal_point;
+	}
+}
+
 /*
  * Helper functions to more safely cast to a particular type of json_object
  */
@@ -615,6 +651,10 @@ const char *json_object_to_json_string_length(struct json_object *jso, int flags
 	_to_json_string_context *ctx = NULL;
 	const char *r = NULL;
 	size_t s = 0;
+	int ser_rc;
+#if defined(HAVE___THREAD)
+	const _to_json_string_context *prev_ctx;
+#endif
 
 	if (!jso)
 	{
@@ -653,7 +693,15 @@ const char *json_object_to_json_string_length(struct json_object *jso, int flags
 		return NULL;
 	}
 
-	if (jso->_to_json_string(jso, jso->_pb, 0, flags) >= 0)
+#if defined(HAVE___THREAD)
+	prev_ctx = tls_active_to_json_string_ctx;
+	tls_active_to_json_string_ctx = ctx;
+#endif
+	ser_rc = jso->_to_json_string(jso, jso->_pb, 0, flags);
+#if defined(HAVE___THREAD)
+	tls_active_to_json_string_ctx = prev_ctx;
+#endif
+	if (ser_rc >= 0)
 	{
 		s = (size_t)jso->_pb->bpos;
 		r = jso->_pb->buf;
@@ -1329,15 +1377,15 @@ int json_c_set_serialization_double_format(const char *double_format, int global
 	return 0;
 }
 
-static int json_object_double_to_json_string_format(struct json_object *jso, struct printbuf *_pb,
+static int json_object_double_to_json_string_format(struct json_object *jso, struct printbuf *pb,
                                                     int level, int flags, const char *format)
 {
 	struct json_object_double *jsodbl = JC_DOUBLE(jso);
-	_to_json_string_context *ctx = (_to_json_string_context *)_pb;
-	struct printbuf *pb = &ctx->_pb;
 	const int min_avail = 128;
 	char *buf, *p, *q;
 	int size;
+	int decimal_point_len;
+	const char *decimal_point;
 
 	if (printbuf_length(pb) > INT_MAX - min_avail)
 	{
@@ -1416,13 +1464,23 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 			return -1;
 		}
 
-		if (ctx->decimal_point_len == 0)
+		decimal_point = _json_c_serialization_decimal_point(&decimal_point_len);
+		if (decimal_point_len > 1)
+		{
+			/* Only reachable when called directly outside of
+			 * json_object_to_json_string_length(), which rejects multibyte
+			 * decimal points up front.  PR #1097 is adding support for them. */
+			printbuf_end(pb)[0] = '\0';
+			errno = ENOBUFS;
+			return -1;
+		}
+		if (decimal_point_len == 0)
 		{
 			p = strchr(buf, '.');
 		}
 		else
 		{
-			p = strchr(buf, ctx->decimal_point[0]); // i.e. ','
+			p = strchr(buf, decimal_point[0]); // i.e. ','
 			if (p)
 				*p = '.';
 		}

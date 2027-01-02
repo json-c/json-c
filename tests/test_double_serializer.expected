@@ -32,3 +32,6 @@ obj(1e150).to_string(global %.300g)=99999999999999998083559617243737459057312001
 obj(0.0/0.0)=NaN
 obj(1.0/0.0)=Infinity
 obj(-1.0/0.0)=-Infinity
+Test explicit serializer with a plain printbuf:
+direct call rc=3 pb=1.5
+direct call with format rc=4 pb=1.50
