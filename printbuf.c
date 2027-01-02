@@ -79,7 +79,7 @@ int printbuf_extend(struct printbuf *p, int min_size)
 		errno = EFBIG;
 		return -1;
 	}
-	if (p->size > INT_MAX / 2)
+	if (p->size > (INT_MAX / 1.5))
 		new_size = min_size + 8;
 	else {
 		new_size = p->size + (p->size >> 1);
