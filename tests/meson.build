@@ -49,6 +49,7 @@ test_cases = [
 cloexec_threads = dependency('threads', required: false)
 if host_machine.system() != 'windows' and cloexec_threads.found()
   test_cases += [['test_util_file_cloexec', 'test_util_file_cloexec.expected', [cloexec_threads]]]
+  test_cases += [['test_hash_seed', 'test_hash_seed.expected', [cloexec_threads]]]
 endif
 
 if not get_option('disable_json_pointer')
