@@ -645,14 +645,6 @@ const char *json_object_to_json_string_length(struct json_object *jso, int flags
 	ctx = (_to_json_string_context *)jso->_pb;
 	ctx->decimal_point = localeconv()->decimal_point;
 	ctx->decimal_point_len = strcmp(ctx->decimal_point, ".") == 0 ? 0 : strlen(ctx->decimal_point);
-	if (ctx->decimal_point_len > 1)
-	{
-		// multibyte support to be added by PR #1097.
-		_json_c_set_last_err("json_object_to_json_string_length: multibyte decimal points not yet supported\n");
-		errno = ENOBUFS;
-		return NULL;
-	}
-
 	if (jso->_to_json_string(jso, jso->_pb, 0, flags) >= 0)
 	{
 		s = (size_t)jso->_pb->bpos;
@@ -1422,9 +1414,17 @@ static int json_object_double_to_json_string_format(struct json_object *jso, str
 		}
 		else
 		{
-			p = strchr(buf, ctx->decimal_point[0]); // i.e. ','
+			p = strstr(buf, ctx->decimal_point); // e.g. ',', or U+066B in fa_IR.UTF-8
 			if (p)
+			{
 				*p = '.';
+				if (ctx->decimal_point_len > 1)
+				{
+					const char *rest = p + ctx->decimal_point_len;
+					memmove(p + 1, rest, strlen(rest) + 1);
+					size -= ctx->decimal_point_len - 1;
+				}
+			}
 		}
 
 		if (format == std_format || strstr(format, ".0f") == NULL)
@@ -1553,6 +1553,7 @@ double json_object_get_double(const struct json_object *jso)
 	{
 		const char *cstr = get_string_component(jso);
 		const char *parse = cstr;
+		size_t parse_len = json_object_get_string_len(jso);
 		char *radixconv = NULL;
 #ifdef HAVE_LOCALE_H
 		/* A json_type_string holds the value with a '.' radix, as it
@@ -1561,21 +1562,27 @@ double json_object_get_double(const struct json_object *jso)
 		 * stray character, so e.g. "19.95" is read as 0.  Parse a copy
 		 * with the radix translated so the value comes back unchanged. */
 		const char *decimal_point = localeconv()->decimal_point;
-		if (decimal_point && decimal_point[0] != '.' && decimal_point[1] == '\0')
+		if (decimal_point && decimal_point[0] != '\0' &&
+		    (decimal_point[0] != '.' || decimal_point[1] != '\0'))
 		{
 			const char *dot = strchr(cstr, '.');
 			if (dot)
 			{
-				size_t slen = strlen(cstr);
-				radixconv = (char *)malloc(slen + 1);
+				size_t dot_offset = dot - cstr;
+				size_t point_len = strlen(decimal_point);
+				radixconv = (char *)malloc(parse_len + point_len);
 				if (radixconv == NULL)
 				{
 					errno = ENOMEM;
 					return 0.0;
 				}
-				memcpy(radixconv, cstr, slen + 1);
-				radixconv[dot - cstr] = decimal_point[0];
+				/* The decimal point can be longer than one byte */
+				memcpy(radixconv, cstr, dot_offset);
+				memcpy(radixconv + dot_offset, decimal_point, point_len);
+				memcpy(radixconv + dot_offset + point_len, dot + 1,
+				       parse_len - dot_offset);
 				parse = radixconv;
+				parse_len += point_len - 1;
 			}
 		}
 #endif
@@ -1583,7 +1590,7 @@ double json_object_get_double(const struct json_object *jso)
 		cdouble = strtod(parse, &errPtr);
 
 		/* Require the entire string, including any embedded NULs, to be consumed. */
-		if (errPtr == parse || errPtr - parse != json_object_get_string_len(jso))
+		if (errPtr == parse || (size_t)(errPtr - parse) != parse_len)
 		{
 			free(radixconv);
 			errno = EINVAL;

@@ -72,5 +72,34 @@ int main(int argc, char **argv)
 	       json_object_to_json_string_ext(new_obj, JSON_C_TO_STRING_NOZERO));
 	json_object_put(new_obj);
 
+	// The decimal point can also be longer than one byte: it is U+066B in
+	// ps_AF with glibc and in fa_IR on macOS.  (As above, the result is the
+	// same if the locale isn't installed.)  The Microsoft C runtime only uses
+	// the first byte of the decimal point, so stay in "C" there.
+#if defined(HAVE_SETLOCALE) && !defined(_WIN32)
+	if (setlocale(LC_NUMERIC, "ps_AF.UTF-8") == NULL)
+		(void)setlocale(LC_NUMERIC, "fa_IR.UTF-8");
+#endif
+	new_obj = json_object_new_array();
+	json_object_array_add(new_obj, json_object_new_double(0.5));
+	json_object_array_add(new_obj, json_object_new_double(-1.25));
+	json_object_array_add(new_obj, json_object_new_double(3));
+	json_object_array_add(new_obj, json_object_new_double(1.5e300));
+	printf("new_double: %s\n", json_object_to_json_string_ext(new_obj, JSON_C_TO_STRING_PLAIN));
+	json_c_set_serialization_double_format("%.3f", JSON_C_OPTION_GLOBAL);
+	json_object_array_del_idx(new_obj, 3, 1);
+	printf("nozero: %s\n", json_object_to_json_string_ext(new_obj, JSON_C_TO_STRING_NOZERO));
+	json_c_set_serialization_double_format(NULL, JSON_C_OPTION_GLOBAL);
+	json_object_put(new_obj);
+
+	new_obj = json_object_new_string("-19.5");
+	printf("string to double: %d\n", json_object_get_double(new_obj) == -19.5);
+	json_object_put(new_obj);
+
+	// Trailing characters must still be rejected.
+	new_obj = json_object_new_string("19.5x");
+	printf("trailing char: %d\n", json_object_get_double(new_obj) == 0.0);
+	json_object_put(new_obj);
+
 	return 0;
 }

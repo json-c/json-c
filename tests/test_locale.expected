@@ -1,2 +1,6 @@
 new_obj.to_string()=[1.20,3.40,123456.78,5.00,23000000000.00]
 new_obj.to_string()=[1.2,3.4,123456.78,5.0,2.3e10]
+new_double: [0.5,-1.25,3.0,1.5000000000000001e+300]
+nozero: [0.5,-1.25,3.0]
+string to double: 1
+trailing char: 1
