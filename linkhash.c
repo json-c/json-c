@@ -260,7 +260,7 @@ acceptable.  Do NOT use for cryptographic purposes.
 */
 
 /* clang-format off */
-static inline uint32_t load_u32_le(const uint8_t *p)
+static _LH_INLINE uint32_t load_u32_le(const uint8_t *p)
 {
 	if (HASH_LITTLE_ENDIAN)
 	{
